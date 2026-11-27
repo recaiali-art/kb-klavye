@@ -107,7 +107,7 @@ class KlavyeView(context: Context) : View(context) {
     private var kx = 0f
     private var ky = 0f
     private var kh = 0f
-    private val tutamacYuk get() = if (mod == "yuzen") 24f * d else 0f
+    private val tutamacYuk get() = if (mod == "yuzen") 34f * d else 0f
     val alanG: Float get() = kw
     val alanY: Float get() = icerikTuslar()
     /** Yüzen modda dokunulabilir kart (görünüm koordinatı). */
@@ -195,6 +195,7 @@ class KlavyeView(context: Context) : View(context) {
     private var gradyan: LinearGradient? = null
     private var gradyanYuk = -1
     private var gradyanTema: Tema? = null
+    private var gradyanUst = -1f
 
     fun ayarla(yeniSayfa: Sayfa, rakam: Boolean, serit: Boolean) {
         val degisti = yeniSayfa != sayfa || rakam != rakamSatiri || serit != seritAcik
@@ -279,8 +280,11 @@ class KlavyeView(context: Context) : View(context) {
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val g = MeasureSpec.getSize(widthMeasureSpec)
-        val y = if (mod == "yuzen") resources.displayMetrics.heightPixels
-        else (icerikYuk() + altBoslukDp * d).toInt()
+        val ust = MeasureSpec.getSize(heightMeasureSpec)
+        val y = if (mod == "yuzen") {
+            val ekran = resources.displayMetrics.heightPixels
+            if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.UNSPECIFIED || ust <= 0) ekran else min(ekran, ust)
+        } else (icerikYuk() + altBoslukDp * d).toInt()
         setMeasuredDimension(g, y)
     }
 
@@ -350,8 +354,8 @@ class KlavyeView(context: Context) : View(context) {
             arkaplanCiz(canvas, kartRect)
             // Tutamaç
             boya.color = t.ipucu
-            canvas.drawRoundRect(kx + kw / 2 - 22f * d, ky + 9f * d, kx + kw / 2 + 22f * d, ky + 14f * d, 3f * d, 3f * d, boya)
-            val tam = RectF(kx + kw - 40f * d, ky, kx + kw - 4f * d, ky + 24f * d)
+            canvas.drawRoundRect(kx + kw / 2 - 26f * d, ky + 14f * d, kx + kw / 2 + 26f * d, ky + 19f * d, 3f * d, 3f * d, boya)
+            val tam = RectF(kx + kw - 40f * d, ky, kx + kw - 4f * d, ky + 34f * d)
             simge.tamEkran(canvas, tam.centerX(), tam.centerY(), 16f * d, t.serit)
             canvas.translate(kx, ky + tutamacYuk)
             icerikCiz(canvas)
@@ -383,7 +387,8 @@ class KlavyeView(context: Context) : View(context) {
                 canvas.drawRect(r, boya)
                 return
             }
-            if (gradyanYuk != r.height().toInt() || gradyanTema !== t) {
+            if (gradyanYuk != r.height().toInt() || gradyanTema !== t || gradyanUst != r.top) {
+                gradyanUst = r.top
                 gradyan = LinearGradient(0f, r.top, 0f, r.bottom, t.gradUst, t.gradAlt, Shader.TileMode.CLAMP)
                 gradyanYuk = r.height().toInt()
                 gradyanTema = t
@@ -933,6 +938,9 @@ class KlavyeView(context: Context) : View(context) {
                             ky = (surBasB + y - surBasY).coerceIn(0f, max(0f, height - kh))
                             kartRect.set(kx, ky, kx + kw, ky + kh)
                             invalidate()
+                            // Dokunulabilir alanı (pencere iç kenarları) taşınan karta göre güncelle.
+                            val simdi = e.eventTime
+                            if (simdi - sonDuzen > 60) { sonDuzen = simdi; requestLayout() }
                         }
                         2 -> {
                             val tuslar = 4 * 46f * d
@@ -950,9 +958,7 @@ class KlavyeView(context: Context) : View(context) {
                         1 -> {
                             if (!surTasindi && x > kx + kw - 44f * d) dinleyici?.modSecildi("tam")
                             else {
-                                yuzenOranX = kx / max(1f, width.toFloat())
-                                yuzenOranY = ky / max(1f, height.toFloat())
-                                dinleyici?.yuzenKonumKaydet(yuzenOranX, yuzenOranY)
+                                yuzenKonumunuKaydet()
                             }
                         }
                         2, 3 -> dinleyici?.boyutKaydet(olcek, altBoslukDp)
@@ -960,7 +966,10 @@ class KlavyeView(context: Context) : View(context) {
                     }
                     surukleme = 0
                 }
-                MotionEvent.ACTION_CANCEL -> surukleme = 0
+                MotionEvent.ACTION_CANCEL -> {
+                    if (surukleme == 1) yuzenKonumunuKaydet()
+                    surukleme = 0
+                }
             }
             return true
         }
@@ -970,6 +979,16 @@ class KlavyeView(context: Context) : View(context) {
         val sonuc = icerikDokun(e)
         e.offsetLocation(ox, oy)
         return sonuc
+    }
+
+    private var sonDuzen = 0L
+
+    private fun yuzenKonumunuKaydet() {
+        yuzenOranX = kx / max(1f, width.toFloat())
+        yuzenOranY = ky / max(1f, height.toFloat())
+        dinleyici?.yuzenKonumKaydet(yuzenOranX, yuzenOranY)
+        requestLayout()
+        invalidate()
     }
 
     private fun icerikDokun(e: MotionEvent): Boolean {
