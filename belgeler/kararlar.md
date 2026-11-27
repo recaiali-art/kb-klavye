@@ -12,10 +12,12 @@ Yalnız Ali'nin verdiği ya da onayladığı kararlar. Her birinin altında gere
 
 ### Ad, simge, görünüş
 - **Ad: K&B.** Klavye seçicide tek satırda "K&B Klavye" görünür (alt tür tanımlanmadı).
-- **Uygulama simgesi: suluboya turna** (2026-11-27). Önceki Kelt düğümlü kaplumbağa bırakıldı.
+- **Uygulama simgesi: yeşil zemin üzerinde altın Kelt düğümü ve triskele, altta yonca** (2026-11-28).
+  Önceki simgeler: Kelt düğümlü kaplumbağa, ardından suluboya turna (2026-11-27).
 - **Temalar:** Açık cam ve Koyu cam varsayılandır, gece moduna göre kendiliğinden değişir. Ayrıca Açık, Koyu, İznik, K&B (simge renklerinden).
   Vazgeçilen: klavye arkasında kaplumbağa resmi (sadeliği bozuyordu), yerine renk geçişi.
 - **Kullanıcı birden çok kendi temasını oluşturup adlandırabilir.**
+- **Kendi temanda hazır zeminler:** 12 hazır zemin, 8'i renk geçişli. Seçince tuş rengi uyumlu renge ayarlanır. Renk geçişli kendi temalarında galeri görseli gösterilmez (cam açık değilse).
 - **Klavye simgeleri Minik Sofra ikon setinin çizgi dilindedir.** Palet, silme ve gülen yüzün dış çizgileri kesiksiz; boşluk tuşu simgesi tek parça.
 - **Shift:** boş ok küçük harf, dolu ok tek büyük harf, dolu ok ve alt çizgi büyük harf kilidi. Uzun basınca kilit.
   Gerekçe: Gboard ve iPhone ile aynı alışkanlık; tek büyük harfle kilit karışmaz. Vazgeçilen: tek büyük harfte de çizgi.

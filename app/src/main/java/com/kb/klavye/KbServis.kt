@@ -119,7 +119,7 @@ class KbServis : InputMethodService(), KlavyeView.Dinleyici {
         v.tema = ayarlar.temaNesnesi()
         v.tusAra = ayarlar.tusAraligi
         v.modAyarla(ayarlar.mod, ayarlar.tekelSag, ayarlar.olcek, ayarlar.altBosluk, ayarlar.yuzenX, ayarlar.yuzenY)
-        v.gorselAyarla(gorselYukle(), ayarlar.gorselBulanik, ayarlar.gorselPerde)
+        v.gorselAyarla(if (v.tema.gorselKabul) gorselYukle() else null, ayarlar.gorselBulanik, ayarlar.gorselPerde)
         v.boyutModu = false
         v.modSecimAcik = false
         gezinmeCubugunuBoya(v.tema)
@@ -597,6 +597,7 @@ class KbServis : InputMethodService(), KlavyeView.Dinleyici {
                 val yeni = liste[(simdiki + 1) % liste.size]
                 ayarlar.tema = yeni.kimlik
                 v.tema = yeni
+                v.gorselAyarla(if (yeni.gorselKabul) gorselYukle() else null, ayarlar.gorselBulanik, ayarlar.gorselPerde)
                 gezinmeCubugunuBoya(yeni)
             }
             "kisayol" -> { v.aracAcik = false; uygulamayiAc("kisayollar") }

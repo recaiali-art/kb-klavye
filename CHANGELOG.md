@@ -1,5 +1,9 @@
 # Değişiklikler
 
+## v0.1.18
+- Yeni uygulama simgesi: Kelt düğümü ve triskele.
+- Kendi temanı oluştururken 12 hazır zemin; 8'i renk geçişli.
+
 ## v0.1.16
 - Hazır ifadeler: alan boşken saate göre selam ve en sık kullandığın ifadeler. Ayarlar › Hazır ifadeler.
 

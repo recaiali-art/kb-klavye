@@ -1133,16 +1133,17 @@ private fun OzelTemaEkrani(ayarlar: Ayarlar, duzenlenen: String?, geri: () -> Un
     val varsayilanAd = remember { "Temam ${ayarlar.ozelTemalar.size + 1}" }
     var ad by remember { mutableStateOf(mevcut?.ad ?: varsayilanAd) }
     var zemin by remember { mutableStateOf(mevcut?.zemin ?: 0xFF1F3A4D.toInt()) }
+    var zemin2 by remember { mutableStateOf(mevcut?.zemin2 ?: zemin) }
     var tus by remember { mutableStateOf(mevcut?.tus ?: 0xFFF3EEE4.toInt()) }
     var vurgu by remember { mutableStateOf(mevcut?.vurgu ?: 0xFFA4492E.toInt()) }
     var cam by remember { mutableStateOf(mevcut?.cam ?: false) }
     var kullanildi by remember { mutableStateOf(false) }
     var silmeSor by remember { mutableStateOf(false) }
-    val t = Tema.ozel(zemin, tus, vurgu, cam, ad = ad)
+    val t = Tema.ozel(zemin, tus, vurgu, cam, ad = ad, zemin2 = zemin2)
 
     fun kaydet(): Ayarlar.OzelTema {
         val kimlik = id ?: ayarlar.yeniOzelTemaId().also { id = it }
-        val o = Ayarlar.OzelTema(kimlik, ad.trim().ifEmpty { varsayilanAd }, zemin, tus, vurgu, cam)
+        val o = Ayarlar.OzelTema(kimlik, ad.trim().ifEmpty { varsayilanAd }, zemin, tus, vurgu, cam, zemin2)
         ayarlar.ozelTemaKaydet(o)
         return o
     }
@@ -1163,7 +1164,14 @@ private fun OzelTemaEkrani(ayarlar: Ayarlar, duzenlenen: String?, geri: () -> Un
             )
         }
         item { TemaOnizleme(t) }
-        item { RenkSatiri("Zemin", zemin) { zemin = it; kullanildi = false } }
+        item {
+            HazirZeminSatiri(zemin, zemin2) { u, a, oneri ->
+                zemin = u; zemin2 = a
+                if (oneri != null) tus = oneri
+                kullanildi = false
+            }
+        }
+        item { RenkSatiri("Zemin (düz renk)", if (zemin == zemin2) zemin else 0) { zemin = it; zemin2 = it; kullanildi = false } }
         item { RenkSatiri("Tuşlar", tus) { tus = it; kullanildi = false } }
         item { RenkSatiri("Gönder tuşu ve vurgu", vurgu) { vurgu = it; kullanildi = false } }
         item {
@@ -1219,6 +1227,53 @@ private fun OzelTemaEkrani(ayarlar: Ayarlar, duzenlenen: String?, geri: () -> Un
             },
             dismissButton = { TextButton(onClick = { silmeSor = false }) { Text("Vazgeç") } },
         )
+    }
+}
+
+/** Hazır zeminler: ad, üst renk, alt renk (aynıysa düz), uyumlu tuş rengi. */
+private class HazirZemin(val ad: String, val ust: Long, val alt: Long, val tus: Long)
+
+private val HAZIR_ZEMINLER = listOf(
+    HazirZemin("Okyanus", 0xFF1D4E6B, 0xFF0A1F2E, 0xFF2C5A75),
+    HazirZemin("Gün batımı", 0xFFF6B17A, 0xFFC2566B, 0xFFFFF4EA),
+    HazirZemin("Lavanta", 0xFFD9CDF2, 0xFF8C78C2, 0xFFFFFFFF),
+    HazirZemin("Orman", 0xFF2F5D45, 0xFF0F2A1E, 0xFF3A6A50),
+    HazirZemin("Şafak", 0xFFFDE6CF, 0xFFF2A3AE, 0xFFFFFFFF),
+    HazirZemin("Gece", 0xFF2B2E4A, 0xFF0B0C1A, 0xFF35395A),
+    HazirZemin("Nane", 0xFFD8F1E9, 0xFF7CC5B0, 0xFFFFFFFF),
+    HazirZemin("Altın", 0xFFEED58F, 0xFFA8762E, 0xFFFFF8E8),
+    HazirZemin("Gece mavisi", 0xFF1F3A4D, 0xFF1F3A4D, 0xFF2E4D63),
+    HazirZemin("Kömür", 0xFF1F2328, 0xFF1F2328, 0xFF31363D),
+    HazirZemin("Krem", 0xFFF3EEE4, 0xFFF3EEE4, 0xFFFFFFFF),
+    HazirZemin("Bordo", 0xFF5A1F2B, 0xFF5A1F2B, 0xFF6E2C39),
+)
+
+@Composable
+private fun HazirZeminSatiri(ust: Int, alt: Int, sec: (Int, Int, Int?) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Hazır zeminler", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Metin)
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            items(HAZIR_ZEMINLER) { z ->
+                val u = z.ust.toInt()
+                val a = z.alt.toInt()
+                val on = u == ust && a == alt
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.width(64.dp).clickable { sec(u, a, z.tus.toInt()) },
+                ) {
+                    Box(
+                        Modifier.size(56.dp).clip(RoundedCornerShape(14.dp))
+                            .border(BorderStroke(if (on) 3.dp else 1.dp, if (on) Lacivert else Color(0xFFD5DAE1)), RoundedCornerShape(14.dp))
+                            .padding(if (on) 4.dp else 0.dp)
+                            .clip(RoundedCornerShape(11.dp))
+                            .background(Brush.verticalGradient(listOf(Color(u), Color(a)))),
+                    )
+                    Text(z.ad, fontSize = 11.sp, color = Color(0xFF3D4855), maxLines = 1)
+                }
+            }
+        }
+        Text("Seçince tuş rengi de uyumlu bir renge ayarlanır; aşağıdan değiştirebilirsiniz.", fontSize = 12.sp, color = Color(0xFF5B6470))
     }
 }
 

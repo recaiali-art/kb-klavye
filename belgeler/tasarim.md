@@ -6,7 +6,7 @@ Tüm ekranların çizimi tasarım tuvalindedir: https://claude.ai/artifact/MRUVC
 - Lacivert (marka, ayarlar ekranı vurgusu): `#0E4464`
 - Açık cam zemin geçişi: `#D6E3EA` → `#AEC6D4`; tuş beyaz %78, özel tuş beyaz %42
 - Koyu cam zemin geçişi: `#1D3C4F` → `#0A1820`
-- Uygulama simgesi zemini (turna görselinin kağıt rengi): `#F9EAD6`
+- Uygulama simgesi zemini (Kelt simgesinin koyu yeşili): `#001E10`
 - Galeriden görsel seçilince gezinme çubuğu görselin alt kenar rengini alır.
 
 ## Yazı
@@ -25,4 +25,4 @@ Tüm ekranların çizimi tasarım tuvalindedir: https://claude.ai/artifact/MRUVC
 - Tuş aralığı varsayılan 4 dp (ayarlanabilir 1–9), satır arası aralığın iki katı + 1.
 
 ## Uygulama simgesi
-- Suluboya kırmızı tepeli turna; çerçevesi kırpılmış, uyarlanabilir simgenin 80/108'ini kaplar, dairesel maskede bile tam görünür.
+- Koyu yeşil zeminde altın Kelt düğümü, ortada yeşil triskele, altta yonca. Altın çerçevesi kırpıldı, kenarları zemine yumuşakça karışır; dairesel maskede bile tam görünür.

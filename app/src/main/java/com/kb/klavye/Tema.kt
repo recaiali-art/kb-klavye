@@ -23,6 +23,8 @@ data class Tema(
     /** Cam temalarda zemin: yukarıdan aşağıya yumuşak renk geçişi (görsel yok). */
     val gradUst: Int = 0,
     val gradAlt: Int = 0,
+    /** Galeriden seçilen arka plan görseli bu temada gösterilsin mi (renk geçişli kendi temalarında hayır). */
+    val gorselKabul: Boolean = true,
 ) {
     companion object {
         private fun c(hex: Long): Int = hex.toInt()
@@ -99,7 +101,18 @@ data class Tema(
         private fun karsit(renk: Int): Int = if (parlaklik(renk) > 0.42) c(0xFF14222B) else c(0xFFF4F7F9)
 
         /** Zemin, tuş ve vurgu renginden okunaklı bir tema kurar. [cam]: yarı saydam tuşlar ve renk geçişli zemin. */
-        fun ozel(zemin: Int, tus: Int, vurgu: Int, cam: Boolean, kimlik: String = "ozel", ad: String = "Kendi temam"): Tema {
+        /**
+         * [zemin2] verilirse ve [zemin]'den farklıysa zemin yukarıdan aşağıya [zemin] → [zemin2] renk geçişi olur.
+         * Yazı renkleri iki rengin ortasına göre seçilir.
+         */
+        fun ozel(zemin: Int, tus: Int, vurgu: Int, cam: Boolean, kimlik: String = "ozel", ad: String = "Kendi temam", zemin2: Int? = null): Tema {
+            val gecisli = zemin2 != null && zemin2 != zemin
+            if (gecisli) {
+                val orta = karistir(zemin, zemin2!!, 0.5f)
+                return ozel(orta, tus, vurgu, cam, kimlik, ad).copy(
+                    gorselli = true, gradUst = zemin, gradAlt = zemin2, gorselKabul = cam,
+                )
+            }
             val koyuZemin = parlaklik(zemin) < 0.35
             val tusRenk = if (cam) saydam(tus, 0xBF) else tus
             val ozelRenk = if (cam) saydam(karistir(tus, zemin, 0.5f), 0x80) else karistir(tus, zemin, 0.45f)

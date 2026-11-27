@@ -13,7 +13,7 @@ Bu dosya projenin giriş kapısıdır. Yeni bir oturum önce bunu okur, sonra i�
 
 ## Şu an neredeyiz
 
-- Son sürüm: **v0.1.16** (2026-11-27). Üç aşama da bitti, telefonda kullanılıyor.
+- Son sürüm: **v0.1.18** (2026-11-28). Üç aşama da bitti, telefonda kullanılıyor.
 - Son eklenenler: hazır ifadeler, pano önizlemesi, turna simgesi, Minik Sofra çizgisinde yeni simge seti, birden çok adlandırılmış özel tema.
 - Açık işler: [belgeler/yol-haritasi.md](belgeler/yol-haritasi.md).
 

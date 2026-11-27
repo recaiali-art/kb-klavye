@@ -192,9 +192,13 @@ class Ayarlar(context: Context) {
         set(v) = p.edit().putBoolean("ozel_cam", v).apply()
 
     /** Kullanıcının oluşturduğu, adlandırdığı tema. Kimliği ayarlarda "ozel:<id>" olarak tutulur. */
-    data class OzelTema(val id: String, val ad: String, val zemin: Int, val tus: Int, val vurgu: Int, val cam: Boolean) {
+    data class OzelTema(
+        val id: String, val ad: String, val zemin: Int, val tus: Int, val vurgu: Int, val cam: Boolean,
+        /** Renk geçişinin alt rengi; [zemin] ile aynıysa düz renk. */
+        val zemin2: Int = zemin,
+    ) {
         val kimlik get() = "ozel:$id"
-        fun tema(): Tema = Tema.ozel(zemin, tus, vurgu, cam, kimlik, ad)
+        fun tema(): Tema = Tema.ozel(zemin, tus, vurgu, cam, kimlik, ad, zemin2)
     }
 
     // ------------------------------------------------------------ Hazır ifadeler
@@ -241,7 +245,8 @@ class Ayarlar(context: Context) {
                 val dizi = org.json.JSONArray(ham)
                 (0 until dizi.length()).map { i ->
                     val o = dizi.getJSONObject(i)
-                    OzelTema(o.getString("id"), o.getString("ad"), o.getInt("zemin"), o.getInt("tus"), o.getInt("vurgu"), o.getBoolean("cam"))
+                    OzelTema(o.getString("id"), o.getString("ad"), o.getInt("zemin"), o.getInt("tus"), o.getInt("vurgu"), o.getBoolean("cam"),
+                        o.optInt("zemin2", o.getInt("zemin")))
                 }
             }.getOrDefault(emptyList())
         }
@@ -249,7 +254,7 @@ class Ayarlar(context: Context) {
             val dizi = org.json.JSONArray()
             v.forEach { t ->
                 dizi.put(org.json.JSONObject().put("id", t.id).put("ad", t.ad).put("zemin", t.zemin)
-                    .put("tus", t.tus).put("vurgu", t.vurgu).put("cam", t.cam))
+                    .put("tus", t.tus).put("vurgu", t.vurgu).put("cam", t.cam).put("zemin2", t.zemin2))
             }
             p.edit().putString("ozel_temalar", dizi.toString()).apply()
         }

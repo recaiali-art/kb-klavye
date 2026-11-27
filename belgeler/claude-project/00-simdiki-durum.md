@@ -8,7 +8,7 @@ Güncelleme: 2026-11-27
 - Tasarım tuvali: https://claude.ai/artifact/MRUVCn2zH5s3DAmyDxZcU4
 
 ## Nerede kaldık
-- Son sürüm v0.1.16. Üç aşama bitti, klavye günlük kullanımda.
+- Son sürüm v0.1.18 (Kelt simgesi, hazır zeminler). Üç aşama bitti, klavye günlük kullanımda.
 - Son eklenenler: hazır ifadeler, pano önizlemesi, turna simgesi, Minik Sofra çizgisinde simge seti, birden çok adlandırılmış özel tema.
 - Kararların tamamı depoda: belgeler/kararlar.md
 
