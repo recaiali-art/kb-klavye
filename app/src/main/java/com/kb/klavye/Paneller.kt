@@ -15,7 +15,7 @@ abstract class Panel(protected val v: KlavyeView) {
     protected val d = v.yogunluk
     protected val sp = v.yaziYogunlugu
     protected val boya = Paint(Paint.ANTI_ALIAS_FLAG)
-    protected val yazi = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
+    protected val yazi = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; typeface = Yazilar.normal }
     protected val cizgi = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     protected val simge = Simgeler(v.yogunluk)
     protected val tema get() = v.tema
@@ -93,9 +93,9 @@ abstract class Panel(protected val v: KlavyeView) {
         kartCiz(c, r, r.height() / 2, tema.ozel)
         yazi.color = tema.ozelYazi
         yazi.textSize = 14f * sp
-        yazi.typeface = Typeface.DEFAULT_BOLD
+        yazi.typeface = Yazilar.kalin
         c.drawText("ABC", r.centerX(), r.centerY() + 5f * d, yazi)
-        yazi.typeface = Typeface.DEFAULT
+        yazi.typeface = Yazilar.normal
         kutuEkle(r) { v.dinleyici?.panelKapat() }
     }
 }
@@ -116,9 +116,9 @@ class PanoPaneli(v: KlavyeView) : Panel(v) {
         abcDugmesi(c, RectF(8f * d, 7f * d, 72f * d, 43f * d))
         yazi.color = t.serit
         yazi.textSize = 16f * sp
-        yazi.typeface = Typeface.DEFAULT_BOLD
+        yazi.typeface = Yazilar.kalin
         c.drawText("Pano", w / 2, 31f * d, yazi)
-        yazi.typeface = Typeface.DEFAULT
+        yazi.typeface = Yazilar.normal
         val copKutu = RectF(w - 52f * d, 3f * d, w - 8f * d, 47f * d)
         simge.cop(c, copKutu.centerX(), copKutu.centerY(), 22f * d, t.serit)
         kutuEkle(copKutu) { v.dinleyici?.panoTemizle() }
@@ -139,10 +139,10 @@ class PanoPaneli(v: KlavyeView) : Panel(v) {
             if (liste.isEmpty()) return
             yazi.textAlign = Paint.Align.LEFT
             yazi.textSize = 12f * sp
-            yazi.typeface = Typeface.DEFAULT_BOLD
+            yazi.typeface = Yazilar.kalin
             yazi.color = t.serit
             c.drawText(baslik, 14f * d, y + 15f * d, yazi)
-            yazi.typeface = Typeface.DEFAULT
+            yazi.typeface = Yazilar.normal
             yazi.textAlign = Paint.Align.CENTER
             y += 24f * d
             for (k in liste) {
@@ -248,10 +248,10 @@ class EmojiPaneli(v: KlavyeView) : Panel(v) {
         // Başlık
         yazi.textAlign = Paint.Align.LEFT
         yazi.textSize = 12f * sp
-        yazi.typeface = Typeface.DEFAULT_BOLD
+        yazi.typeface = Yazilar.kalin
         yazi.color = t.serit
         c.drawText(Emojiler.GRUPLAR[sekme].ad.uppercase(Sozluk.TR), 10f * d, ustYuk + 14f * d, yazi)
-        yazi.typeface = Typeface.DEFAULT
+        yazi.typeface = Yazilar.normal
         yazi.textAlign = Paint.Align.CENTER
 
         // Izgara
@@ -264,6 +264,7 @@ class EmojiPaneli(v: KlavyeView) : Panel(v) {
         c.save()
         c.clipRect(0f, izgaraUst, w, izgaraAlt)
         yazi.textSize = 26f * sp
+        yazi.typeface = Typeface.DEFAULT
         liste.forEachIndexed { i, e ->
             val sat = i / sutun
             val sut = i % sutun
@@ -287,6 +288,7 @@ class EmojiPaneli(v: KlavyeView) : Panel(v) {
             c.drawText("Kullandığınız emojiler burada görünür.", w / 2, izgaraUst + 50f * d, yazi)
         }
         c.restore()
+        yazi.typeface = Yazilar.normal
         val satirSayisi = (liste.size + sutun - 1) / sutun
         enFazlaKaydirma = max(0f, satirSayisi * hucreY - (izgaraAlt - izgaraUst))
 
@@ -308,9 +310,11 @@ class EmojiPaneli(v: KlavyeView) : Panel(v) {
                 c.drawRoundRect(r, 10f * d, 10f * d, boya)
             }
             yazi.textSize = min(20f * sp, sg * 0.62f)
+            yazi.typeface = Typeface.DEFAULT
             yazi.alpha = if (i == sekme) 255 else 150
             c.drawText(g.simge, r.centerX(), r.centerY() + yazi.textSize * 0.36f, yazi)
             yazi.alpha = 255
+            yazi.typeface = Yazilar.normal
             kutuEkle(r) { sekme = i; v.invalidate() }
         }
 
@@ -333,7 +337,9 @@ class EmojiPaneli(v: KlavyeView) : Panel(v) {
                 c.drawRoundRect(r, 10f * d, 10f * d, boya)
             }
             yazi.textSize = 26f * sp
+            yazi.typeface = Typeface.DEFAULT
             c.drawText(e, r.centerX(), r.centerY() + 9f * d, yazi)
+            yazi.typeface = Yazilar.normal
         }
     }
 

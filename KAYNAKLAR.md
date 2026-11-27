@@ -33,3 +33,5 @@ Not: Engel listesi fazla geniş ("allah", "ahmak" gibi kelimeler de var). Kod a�
 Sonraki kelime tahmini ("iyi" → "akşamlar") için ikili kelime (bigram) verisi hazır bulunamadı. İlk sürümde klavye bunu kullanıcının yazdıklarından öğrenecek.
 
 Uygulamadaki `emoji.tsv`, Unicode Emoji 17.0 listesi ile Unicode CLDR Türkçe adlarından türetilmiştir (Unicode License).
+
+Klavyedeki yazı tipi **Inter**'dir (The Inter Project Authors, SIL Open Font License 1.1). Lisans metni: `app/src/main/assets/yazi/OFL-Inter.txt`.

@@ -360,6 +360,8 @@ private fun AyarlarEkrani(ayarlar: Ayarlar, git: (String) -> Unit) {
                     Text(
                         "Kelime önerileri: FrequencyWords Türkçe listesi (Hermit Dave, OpenSubtitles 2018), CC BY-SA 4.0.\n" +
                             "Engel listesi: turkce-kufur-karaliste (ooguz), CC BY-SA 4.0.\n" +
+                            "Yazı tipi: Inter (The Inter Project Authors), SIL Open Font License 1.1.\n" +
+                            "Emoji adları: Unicode CLDR, Unicode License.\n" +
                             "Bu verilerden türetilen listeler aynı lisansla paylaşılır.",
                         fontSize = 13.sp, color = Soluk,
                     )

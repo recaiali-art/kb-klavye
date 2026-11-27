@@ -73,12 +73,12 @@ object Duzen {
     }
 
     private fun altSatir(solEtiket: String, solHedef: Sayfa): List<Tus> = listOf(
-        Tus(solEtiket, TusTuru.SAYFA, agirlik = 1.5f, hedef = solHedef),
+        Tus(solEtiket, TusTuru.SAYFA, agirlik = 1.6f, hedef = solHedef),
         Tus("", TusTuru.EMOJI, agirlik = 1f),
         Tus(",", agirlik = 1f, secenekler = listOf(",", ";", ":")),
-        Tus("Türkçe", TusTuru.BOSLUK, deger = " ", agirlik = 4.4f),
+        Tus("Türkçe", TusTuru.BOSLUK, deger = " ", agirlik = 5f),
         Tus(".", agirlik = 1f, secenekler = noktaSecenekleri),
-        Tus("", TusTuru.ENTER, agirlik = 1.5f),
+        Tus("", TusTuru.ENTER, agirlik = 1.6f),
     )
 
     private fun harfSayfasi(rakamSatiri: Boolean): List<List<Tus>> {

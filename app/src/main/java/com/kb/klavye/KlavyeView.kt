@@ -51,11 +51,15 @@ class KlavyeView(context: Context) : View(context) {
     var dinleyici: Dinleyici? = null
 
     val yogunluk = resources.displayMetrics.density
-    @Suppress("DEPRECATION")
-    val yaziYogunlugu = resources.displayMetrics.scaledDensity
+    /** Yazı boyutu telefonun yazı ölçeğinden bağımsız: tasarımdaki gibi sabit. */
+    val yaziYogunlugu = resources.displayMetrics.density
     private val d = yogunluk
     private val sp = yaziYogunlugu
     private val simge = Simgeler(yogunluk)
+
+    init {
+        Yazilar.yukle(context)
+    }
 
     // ---- Durum ----
     var tema: Tema = Tema.CAM
@@ -327,7 +331,9 @@ class KlavyeView(context: Context) : View(context) {
             }
             yaziBoya.color = 0xFF000000.toInt()
             yaziBoya.textSize = 24f * sp
+            yaziBoya.typeface = Typeface.DEFAULT
             canvas.drawText(e, k.centerX(), k.centerY() + 8f * d, yaziBoya)
+            yaziBoya.typeface = Yazilar.normal
             kutuEkle(k) { dinleyici?.emojiSecildi(e, e) }
         }
     }
@@ -338,7 +344,7 @@ class KlavyeView(context: Context) : View(context) {
         val alt = ust + ustAlanYuk
         val orta = (ust + alt) / 2
         yaziBoya.color = t.serit
-        yaziBoya.typeface = Typeface.DEFAULT
+        yaziBoya.typeface = Yazilar.normal
 
         val geriAl = geriAlMetni
         if (geriAl != null) {
@@ -356,9 +362,9 @@ class KlavyeView(context: Context) : View(context) {
             yaziBoya.textAlign = Paint.Align.CENTER
             kutuEkle(kutu) { dinleyici?.geriAlSecildi() }
             yaziBoya.textSize = 16f * sp
-            yaziBoya.typeface = Typeface.DEFAULT_BOLD
+            yaziBoya.typeface = Yazilar.kalin
             canvas.drawText(geriAlDuzeltilmis ?: "", (kutu.right + width) / 2, orta + yaziBoya.textSize * 0.35f, yaziBoya)
-            yaziBoya.typeface = Typeface.DEFAULT
+            yaziBoya.typeface = Yazilar.normal
             return
         }
 
@@ -366,11 +372,11 @@ class KlavyeView(context: Context) : View(context) {
             if (sonSemboller.isEmpty()) return
             yaziBoya.textSize = 12f * sp
             yaziBoya.color = t.ipucu
-            yaziBoya.typeface = Typeface.DEFAULT_BOLD
+            yaziBoya.typeface = Yazilar.kalin
             yaziBoya.textAlign = Paint.Align.LEFT
             canvas.drawText("Son", 10f * d, orta + 4f * d, yaziBoya)
             yaziBoya.textAlign = Paint.Align.CENTER
-            yaziBoya.typeface = Typeface.DEFAULT
+            yaziBoya.typeface = Yazilar.normal
             val bas = 44f * d
             val g = (width - bas - 4f * d) / 8f
             yaziBoya.color = t.serit
@@ -396,7 +402,7 @@ class KlavyeView(context: Context) : View(context) {
         val solG: Float
         if (gizli) {
             yaziBoya.textSize = 13f * sp
-            yaziBoya.typeface = Typeface.DEFAULT_BOLD
+            yaziBoya.typeface = Yazilar.kalin
             val g = yaziBoya.measureText("Gizli") + 36f * d
             val kutu = RectF(6f * d, orta - 14f * d, 6f * d + g, orta + 14f * d)
             boya.style = Paint.Style.FILL
@@ -407,7 +413,7 @@ class KlavyeView(context: Context) : View(context) {
             yaziBoya.textAlign = Paint.Align.LEFT
             canvas.drawText("Gizli", kutu.left + 27f * d, orta + 5f * d, yaziBoya)
             yaziBoya.textAlign = Paint.Align.CENTER
-            yaziBoya.typeface = Typeface.DEFAULT
+            yaziBoya.typeface = Yazilar.normal
             kutuEkle(RectF(kutu.left, ust, kutu.right, alt)) { dinleyici?.aracSecildi("ac") }
             solG = kutu.right + 4f * d
         } else {
@@ -458,12 +464,12 @@ class KlavyeView(context: Context) : View(context) {
             }
             yaziBoya.textSize = 16f * sp
             yaziBoya.color = t.serit
-            yaziBoya.typeface = if (o.kalin) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+            yaziBoya.typeface = if (o.kalin) Yazilar.kalin else Yazilar.normal
             val goster = sigdir(if (o.tirnakli) "«${o.metin}»" else o.metin, kutu.width() - 12f * d)
             canvas.drawText(goster, kutu.centerX(), orta + yaziBoya.textSize * 0.35f, yaziBoya)
             kutuEkle(kutu) { dinleyici?.oneriSecildi(o) }
         }
-        yaziBoya.typeface = Typeface.DEFAULT
+        yaziBoya.typeface = Yazilar.normal
     }
 
     private fun aracCubuguCiz(canvas: Canvas, ust: Float, alt: Float, orta: Float) {
@@ -557,17 +563,17 @@ class KlavyeView(context: Context) : View(context) {
                 yaziBoya.textSize = 14f * sp
                 when {
                     imlecBosluk -> {
-                        yaziBoya.typeface = Typeface.DEFAULT_BOLD
+                        yaziBoya.typeface = Yazilar.kalin
                         canvas.drawText("‹   İmleç   ›", cx, cy + 5f * d, yaziBoya)
-                        yaziBoya.typeface = Typeface.DEFAULT
+                        yaziBoya.typeface = Yazilar.normal
                     }
                     Duzen.sayisalMi(sayfa) -> simge.bosluk(canvas, cx, cy, 24f * d, yazi)
                     gizli -> {
-                        yaziBoya.typeface = Typeface.DEFAULT_BOLD
+                        yaziBoya.typeface = Yazilar.kalin
                         val g = yaziBoya.measureText("Gizli")
                         simge.maske(canvas, cx - g / 2 - 6f * d, cy, 17f * d, yazi)
                         canvas.drawText("Gizli", cx + 10f * d, cy + 5f * d, yaziBoya)
-                        yaziBoya.typeface = Typeface.DEFAULT
+                        yaziBoya.typeface = Yazilar.normal
                     }
                     else -> canvas.drawText(tus.etiket, cx, cy + yaziBoya.textSize * 0.35f, yaziBoya)
                 }
@@ -575,7 +581,7 @@ class KlavyeView(context: Context) : View(context) {
             else -> {
                 val etiket = gosterilecek(tus)
                 yaziBoya.color = yazi
-                yaziBoya.typeface = Typeface.DEFAULT
+                yaziBoya.typeface = Yazilar.normal
                 yaziBoya.textSize = when {
                     tus.buyukYazi -> 24f * sp
                     tus.tur == TusTuru.SAYFA -> 15f * sp
@@ -589,9 +595,9 @@ class KlavyeView(context: Context) : View(context) {
                     canvas.drawText(etiket, cx, cy + 2f * d, yaziBoya)
                     yaziBoya.textSize = 10f * sp
                     yaziBoya.color = t.ipucu
-                    yaziBoya.typeface = Typeface.DEFAULT_BOLD
+                    yaziBoya.typeface = Yazilar.kalin
                     canvas.drawText(tus.alt, cx, cy + 16f * d, yaziBoya)
-                    yaziBoya.typeface = Typeface.DEFAULT
+                    yaziBoya.typeface = Yazilar.normal
                 } else {
                     canvas.drawText(etiket, cx, cy + yaziBoya.textSize * 0.36f, yaziBoya)
                 }
@@ -630,7 +636,7 @@ class KlavyeView(context: Context) : View(context) {
                 yaziBoya.color = if (t.kimlik == "camkoyu") 0xFFFFFFFF.toInt() else t.yazi
             }
             yaziBoya.textSize = 21f * sp
-            yaziBoya.typeface = Typeface.DEFAULT
+            yaziBoya.typeface = Yazilar.normal
             canvas.drawText(s, tmp.centerX(), tmp.centerY() + 7f * d, yaziBoya)
         }
     }
@@ -643,7 +649,7 @@ class KlavyeView(context: Context) : View(context) {
             else -> "← $silAdet kelime silinecek"
         }
         yaziBoya.textSize = 14f * sp
-        yaziBoya.typeface = Typeface.DEFAULT_BOLD
+        yaziBoya.typeface = Yazilar.kalin
         val g = yaziBoya.measureText(metin) + 28f * d
         val ust = ustAlanYuk + 14f * d
         tmp.set((width - g) / 2, ust, (width + g) / 2, ust + 34f * d)
@@ -652,7 +658,7 @@ class KlavyeView(context: Context) : View(context) {
         canvas.drawRoundRect(tmp, 17f * d, 17f * d, boya)
         yaziBoya.color = t.vurguYazi
         canvas.drawText(metin, tmp.centerX(), tmp.centerY() + 5f * d, yaziBoya)
-        yaziBoya.typeface = Typeface.DEFAULT
+        yaziBoya.typeface = Yazilar.normal
     }
 
     // ---------------------------------------------------------------- Dokunma
