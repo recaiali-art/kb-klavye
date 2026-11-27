@@ -23,6 +23,7 @@ class KbServis : InputMethodService(), KlavyeView.Dinleyici {
     private var duzeltmeAcik = true
     private var otoBuyuk = true
     private var anaSayfa = Sayfa.HARF
+    private var adresAlani = false
 
     /** Öneri seçildikten sonra eklenen boşluk; noktalama gelirse silinir. */
     private var otoBosluk = false
@@ -66,6 +67,7 @@ class KbServis : InputMethodService(), KlavyeView.Dinleyici {
             varyasyon == InputType.TYPE_TEXT_VARIATION_URI ||
                 varyasyon == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS ||
                 varyasyon == InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS)
+        adresAlani = adresVeyaEposta
         val otoTamamlamaKapali = (info.inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS) != 0
 
         anaSayfa = when (sinif) {
@@ -207,6 +209,11 @@ class KbServis : InputMethodService(), KlavyeView.Dinleyici {
     private fun ayiracGir(s: String) {
         val ic = currentInputConnection ?: return
         val noktalama = s.length == 1 && s[0] in ".,!?;:"
+        // Otomatik eklenen boşluktan sonra basılan boşluk çift boşluk yapmasın.
+        if (otoBosluk && s == " ") {
+            otoBosluk = false
+            return
+        }
         if (otoBosluk && noktalama) {
             if (onceki(1) == " ") ic.deleteSurroundingText(1, 0)
             ic.commitText("$s ", 1)
@@ -221,15 +228,29 @@ class KbServis : InputMethodService(), KlavyeView.Dinleyici {
             if (duz != null && duz != k) {
                 ic.beginBatchEdit()
                 ic.deleteSurroundingText(k.length, 0)
-                ic.commitText(duz + s, 1)
+                val ek = if (virgulBoslugu(s)) ", " else s
+                ic.commitText(duz + ek, 1)
                 ic.endBatchEdit()
-                sonDuzeltme = Duzeltme(k, duz, s)
+                sonDuzeltme = Duzeltme(k, duz, ek)
+                otoBosluk = ek == ", "
                 return
             }
             if (!sifreAlani) Sozluk.ogren(k)
         }
         sonDuzeltme = null
+        if (virgulBoslugu(s)) {
+            ic.commitText(", ", 1)
+            otoBosluk = true
+            return
+        }
         ic.commitText(s, 1)
+    }
+
+    /** Virgülden sonra kendiliğinden boşluk; sayılarda (3,5) ve adres/e-posta alanlarında eklenmez. */
+    private fun virgulBoslugu(s: String): Boolean {
+        if (s != "," || adresAlani || sifreAlani) return false
+        val once = onceki(1)
+        return !(once.isNotEmpty() && once[0].isDigit())
     }
 
     override fun ozelTus(tus: Tus) {
@@ -324,6 +345,11 @@ class KbServis : InputMethodService(), KlavyeView.Dinleyici {
     }
 
     override fun geriAlSecildi() = silBasildi()
+
+    override fun shiftKilitle() {
+        gorunum?.shift = Shift.KILIT
+        sonShiftZamani = 0L
+    }
 
     override fun bosluktaUzunBasildi() {
         val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager

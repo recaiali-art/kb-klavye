@@ -39,7 +39,7 @@ class Ayarlar(context: Context) {
         set(v) = p.edit().putBoolean("titres", v).apply()
 
     var ipuclari: Boolean
-        get() = p.getBoolean("ipucu", true)
+        get() = p.getBoolean("ipucu", false)
         set(v) = p.edit().putBoolean("ipucu", v).apply()
 
     var sonSemboller: Boolean

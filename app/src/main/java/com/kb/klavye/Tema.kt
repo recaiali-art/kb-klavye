@@ -20,6 +20,9 @@ data class Tema(
     val camKenar: Int = 0,
     val perde: Int = 0,
     val gorselli: Boolean = false,
+    /** Cam temalarda zemin: yukarıdan aşağıya yumuşak renk geçişi (görsel yok). */
+    val gradUst: Int = 0,
+    val gradAlt: Int = 0,
 ) {
     companion object {
         private fun c(hex: Long): Int = hex.toInt()
@@ -63,7 +66,8 @@ data class Tema(
             vurgu = c(0xE60E4464), vurguYazi = c(0xFFFFFFFF),
             golge = c(0x290E2B3A), serit = c(0xFF0E2B3A), ayrac = c(0x380E2B3A),
             ipucu = c(0xFF2E4A5A), balon = c(0xF5FAFCFD), basili = c(0x40FFFFFF),
-            camKenar = c(0xA6FFFFFF), perde = c(0x4DF0F4F6), gorselli = true,
+            camKenar = c(0xA6FFFFFF), perde = 0, gorselli = true,
+            gradUst = c(0xFFD6E3EA), gradAlt = c(0xFFAEC6D4),
         )
         val CAM_KOYU = Tema(
             "camkoyu", "Koyu cam",
@@ -72,7 +76,8 @@ data class Tema(
             vurgu = c(0xEB90B2C6), vurguYazi = c(0xFF0B1A22),
             golge = c(0x40000000), serit = c(0xFFFFFFFF), ayrac = c(0x33FFFFFF),
             ipucu = c(0xFFC7D7E0), balon = c(0xF514242E), basili = c(0x33FFFFFF),
-            camKenar = c(0x33FFFFFF), perde = c(0x8C06121A), gorselli = true,
+            camKenar = c(0x33FFFFFF), perde = 0, gorselli = true,
+            gradUst = c(0xFF1D3C4F), gradAlt = c(0xFF0A1820),
         )
 
         val HEPSI = listOf(CAM, CAM_KOYU, ACIK, KOYU, IZNIK, KB)

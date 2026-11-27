@@ -49,8 +49,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -375,11 +375,7 @@ private fun TemaKarti(t: Tema, secili: Boolean, tikla: () -> Unit) {
     ) {
         Box(Modifier.fillMaxWidth().height(56.dp).clip(RoundedCornerShape(10.dp))) {
             if (t.gorselli) {
-                Image(
-                    painterResource(R.drawable.cam_varsayilan), contentDescription = null,
-                    contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
-                )
-                Box(Modifier.fillMaxSize().background(Color(t.perde)))
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(t.gradUst), Color(t.gradAlt)))))
             } else {
                 Box(Modifier.fillMaxSize().background(Color(t.zemin)))
             }

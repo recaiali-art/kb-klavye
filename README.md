@@ -11,7 +11,7 @@ Android için gizlilik odaklı Türkçe Q klavye. **İnternet izni yoktur**: yaz
 - Sembol sayfaları, sayı / telefon / tarih tuş takımları
 - Uzun basma balonları (â, î, û, ç, ş… ve köşe ipuçları)
 - Kelime önerisi, otomatik düzeltme ve tek dokunuşla geri alma
-- Altı tema: Açık cam, Koyu cam (varsayılan, gece moduna göre otomatik), Açık, Koyu, İznik, K&B
+- Altı tema: Açık cam, Koyu cam (varsayılan, gece moduna göre otomatik; görselsiz, sade renk geçişi), Açık, Koyu, İznik, K&B
 - Boşluğa uzun basınca klavye değiştirme
 
 ## Derleme

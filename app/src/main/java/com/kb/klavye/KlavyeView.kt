@@ -2,9 +2,9 @@ package com.kb.klavye
 
 import android.annotation.SuppressLint
 import android.content.Context
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.graphics.LinearGradient
+import android.graphics.Shader
 import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.Path
@@ -35,6 +35,7 @@ class KlavyeView(context: Context) : View(context) {
         fun geriAlSecildi()
         fun bosluktaUzunBasildi()
         fun geriBildirim(tus: Tus)
+        fun shiftKilitle()
     }
 
     var dinleyici: Dinleyici? = null
@@ -44,7 +45,7 @@ class KlavyeView(context: Context) : View(context) {
 
     // ---- Durum ----
     var tema: Tema = Tema.CAM
-        set(v) { field = v; gorselHazirla(); invalidate() }
+        set(v) { field = v; invalidate() }
     var sayfa: Sayfa = Sayfa.HARF
         private set
     var shift: Shift = Shift.KUCUK
@@ -96,12 +97,12 @@ class KlavyeView(context: Context) : View(context) {
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
     }
-    private val gorselBoya = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
     private val tmp = RectF()
     private val yol = Path()
 
-    private var hamGorsel: Bitmap? = null
-    private var bulanikGorsel: Bitmap? = null
+    private var gradyan: LinearGradient? = null
+    private var gradyanYuk = -1
+    private var gradyanTema: Tema? = null
 
     fun ayarla(yeniSayfa: Sayfa, rakam: Boolean, serit: Boolean) {
         val degisti = yeniSayfa != sayfa || rakam != rakamSatiri || serit != seritAcik
@@ -162,7 +163,6 @@ class KlavyeView(context: Context) : View(context) {
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         yerlestir()
-        gorselHazirla()
     }
 
     private fun yerlestir() {
@@ -190,39 +190,19 @@ class KlavyeView(context: Context) : View(context) {
         yerlesim = liste
     }
 
-    // ---------------------------------------------------------------- Cam görseli
-    private fun gorselHazirla() {
-        if (!tema.gorselli || width == 0 || height == 0) {
-            bulanikGorsel = null
-            return
-        }
-        val ham = hamGorsel ?: BitmapFactory.decodeResource(resources, R.drawable.cam_varsayilan).also { hamGorsel = it }
-        // Görseli klavye oranında ortadan kırp (cover), sonra küçültüp büyüterek bulanıklaştır.
-        val oran = width.toFloat() / height
-        val gw: Int
-        val gh: Int
-        if (ham.width.toFloat() / ham.height > oran) {
-            gh = ham.height; gw = (gh * oran).toInt()
-        } else {
-            gw = ham.width; gh = (gw / oran).toInt()
-        }
-        val x0 = (ham.width - gw) / 2
-        val y0 = ((ham.height - gh) * 0.65f).toInt()
-        val kirpik = Bitmap.createBitmap(ham, x0, y0, max(1, gw), max(1, gh))
-        val k1 = Bitmap.createScaledBitmap(kirpik, max(8, gw / 6), max(8, gh / 6), true)
-        val k2 = Bitmap.createScaledBitmap(k1, max(4, gw / 18), max(4, gh / 18), true)
-        bulanikGorsel = k2
-    }
-
     // ---------------------------------------------------------------- Çizim
     override fun onDraw(canvas: Canvas) {
         val t = tema
-        val bg = bulanikGorsel
-        if (t.gorselli && bg != null) {
-            canvas.drawBitmap(bg, null, RectF(0f, 0f, width.toFloat(), height.toFloat()), gorselBoya)
+        if (t.gorselli) {
+            if (gradyanYuk != height || gradyanTema !== t) {
+                gradyan = LinearGradient(0f, 0f, 0f, height.toFloat(), t.gradUst, t.gradAlt, Shader.TileMode.CLAMP)
+                gradyanYuk = height
+                gradyanTema = t
+            }
             boya.style = Paint.Style.FILL
-            boya.color = t.perde
+            boya.shader = gradyan
             canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), boya)
+            boya.shader = null
         } else {
             canvas.drawColor(t.zemin)
         }
@@ -581,7 +561,7 @@ class KlavyeView(context: Context) : View(context) {
                 if (k.tus.tur == TusTuru.SIL) {
                     dinleyici?.silBasildi()
                     zamanlayici.postDelayed(silTekrar, 420)
-                } else if (k.tus.secenekler.isNotEmpty() || k.tus.tur == TusTuru.BOSLUK) {
+                } else if (k.tus.secenekler.isNotEmpty() || k.tus.tur == TusTuru.BOSLUK || k.tus.tur == TusTuru.SHIFT) {
                     zamanlayici.postDelayed(uzunBasma, if (k.tus.tur == TusTuru.BOSLUK) 550L else uzunBasmaMs)
                 }
                 invalidate()
@@ -639,6 +619,12 @@ class KlavyeView(context: Context) : View(context) {
     private fun uzunBasmaTetikle() {
         val k = basili ?: return
         val tus = k.tus
+        if (tus.tur == TusTuru.SHIFT) {
+            uzunBasmaKullanildi = true
+            dinleyici?.shiftKilitle()
+            invalidate()
+            return
+        }
         if (tus.tur == TusTuru.BOSLUK) {
             uzunBasmaKullanildi = true
             dinleyici?.bosluktaUzunBasildi()
