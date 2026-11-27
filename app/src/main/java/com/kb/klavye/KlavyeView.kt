@@ -47,6 +47,7 @@ class KlavyeView(context: Context) : View(context) {
         fun emojiAramaBaslat()
         fun aramaKapat()
         fun panoSil(metin: String)
+        fun panoOnizlemeKapat()
         fun panoAramaBaslat()
         fun panoAyarlari()
         fun modSecildi(mod: String)
@@ -151,6 +152,9 @@ class KlavyeView(context: Context) : View(context) {
     private var geriAlDuzeltilmis: String? = null
     private var sonSemboller: List<String> = emptyList()
     private var kisayolMetni: String? = null
+    /** Son kopyalanan metnin şeritteki önizlemesi; dokununca yapıştırılır. */
+    var panoOnizleme: String? = null
+        set(v) { field = v; invalidate() }
 
     /** Emoji araması açıkken arama metni (null: arama kapalı). */
     var aramaMetni: String? = null
@@ -739,6 +743,24 @@ class KlavyeView(context: Context) : View(context) {
             return
         }
 
+        val onizleme = panoOnizleme
+        if (oneriler.isEmpty() && onizleme != null) {
+            val kapat = RectF(kw - 44f * d, ust, kw - 4f * d, alt)
+            val kutu = RectF(solG + 4f * d, orta - 16f * d, kapat.left - 2f * d, orta + 16f * d)
+            boya.style = Paint.Style.FILL
+            boya.color = if (seritBasili == kutu) t.basili else t.tus
+            canvas.drawRoundRect(kutu, 16f * d, 16f * d, boya)
+            simge.pano(canvas, kutu.left + 18f * d, orta, 17f * d, t.yazi)
+            yaziBoya.textAlign = Paint.Align.LEFT
+            yaziBoya.textSize = 15f * sp
+            yaziBoya.color = t.yazi
+            canvas.drawText(sigdir(onizleme.replace('\n', ' ').trim(), kutu.width() - 44f * d), kutu.left + 34f * d, orta + 5f * d, yaziBoya)
+            yaziBoya.textAlign = Paint.Align.CENTER
+            simge.kapat(canvas, kapat.centerX(), orta, 18f * d, t.ipucu)
+            kutuEkle(kutu) { dinleyici?.panoYapistir(onizleme) }
+            kutuEkle(kapat) { dinleyici?.panoOnizlemeKapat() }
+            return
+        }
         if (oneriler.isEmpty()) return
         val n = oneriler.size
         val bas = solG

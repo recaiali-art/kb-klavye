@@ -191,8 +191,26 @@ class KbServis : InputMethodService(), KlavyeView.Dinleyici {
     private fun kisayolBul(k: String): String? =
         if (k.isEmpty() || sifreAlani || anaSayfa != Sayfa.HARF) null else KisayolDeposu.bul(this, k)
 
+    /** Önizlemesi kapatılan ya da yapıştırılan son pano metni; tekrar gösterilmez. */
+    private var panoOnizlemeGizlenen: String? = null
+
+    /** Alan boşken ya da kelime arasında değilken, son 10 dakikada kopyalanan metni şeritte önerir. */
+    private fun panoOnizlemesi(k: String): String? {
+        if (k.isNotEmpty() || sifreAlani || !ayarlar.panoGecmisi) return null
+        val son = PanoDeposu.liste(this, ayarlar.panoSureMs).maxByOrNull { it.zaman } ?: return null
+        if (System.currentTimeMillis() - son.zaman > 10 * 60_000L) return null
+        if (son.metin == panoOnizlemeGizlenen) return null
+        return son.metin
+    }
+
+    override fun panoOnizlemeKapat() {
+        panoOnizlemeGizlenen = gorunum?.panoOnizleme
+        gorunum?.panoOnizleme = null
+    }
+
     private fun onerileriGuncelle() {
         val v = gorunum ?: return
+        v.panoOnizleme = null
         if (v.sayfa == Sayfa.SEMBOL1 || v.sayfa == Sayfa.SEMBOL2) {
             v.onerileriGoster(emptyList())
             v.sonSembolleriGoster(if (ayarlar.sonSemboller) sembolGecmisi.toList() else emptyList())
@@ -211,7 +229,9 @@ class KbServis : InputMethodService(), KlavyeView.Dinleyici {
             return
         }
         if (!oneriAcik || !harfKelime(k)) {
-            v.onerileriGoster(emptyList()); return
+            v.onerileriGoster(emptyList())
+            v.panoOnizleme = panoOnizlemesi(k)
+            return
         }
         val tamam = Sozluk.tamamla(k, 4)
         val duz = if (duzeltmeAcik && !duzeltmeYapma.contains(k.lowercase(Sozluk.TR))) Sozluk.duzelt(k) else null
@@ -649,6 +669,7 @@ class KbServis : InputMethodService(), KlavyeView.Dinleyici {
         if (metin.isBlank() || metin.length > 5000) return
         PanoDeposu.ekle(this, metin)
         panoPaneliGuncelle()
+        if (gorunum?.isShown == true) onerileriGuncelle()
     }
 
     private fun panoPaneliGuncelle() {
@@ -681,6 +702,7 @@ class KbServis : InputMethodService(), KlavyeView.Dinleyici {
             v.aramaGoster(null, emptyList())
             v.ayarla(anaSayfa, ayarlar.rakamSatiri, !Duzen.sayisalMi(anaSayfa))
         }
+        panoOnizlemeGizlenen = metin
         currentInputConnection?.commitText(metin, 1)
         panelKapat()
     }
