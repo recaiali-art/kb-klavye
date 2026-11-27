@@ -173,6 +173,27 @@ class Ayarlar(context: Context) {
             else -> 400L
         }
 
+    var ozelZemin: Int
+        get() = p.getInt("ozel_zemin", 0xFF1F3A4D.toInt())
+        set(v) = p.edit().putInt("ozel_zemin", v).apply()
+    var ozelTus: Int
+        get() = p.getInt("ozel_tus", 0xFFF3EEE4.toInt())
+        set(v) = p.edit().putInt("ozel_tus", v).apply()
+    var ozelVurgu: Int
+        get() = p.getInt("ozel_vurgu", 0xFFA4492E.toInt())
+        set(v) = p.edit().putInt("ozel_vurgu", v).apply()
+    var ozelCam: Boolean
+        get() = p.getBoolean("ozel_cam", false)
+        set(v) = p.edit().putBoolean("ozel_cam", v).apply()
+
+    fun ozelTema(): Tema = Tema.ozel(ozelZemin, ozelTus, ozelVurgu, ozelCam)
+
+    /** Seçili temanın kendisi (kendi teman dahil). */
+    fun temaNesnesi(): Tema {
+        val k = etkinTema()
+        return if (k == "ozel") ozelTema() else Tema.bul(k)
+    }
+
     /** Otomatik cam: telefon gece modundaysa Koyu cam, değilse Açık cam. */
     fun etkinTema(): String {
         val t = tema

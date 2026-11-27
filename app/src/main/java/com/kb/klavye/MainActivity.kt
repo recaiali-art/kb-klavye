@@ -108,6 +108,7 @@ class MainActivity : ComponentActivity() {
                             "pano" -> PanoAyarEkrani(Ayarlar(this@MainActivity), geri) { ekran = it }
                             "gorsel" -> GorselEkrani(Ayarlar(this@MainActivity), geri)
                             "yedek" -> YedekEkrani(geri)
+                            "ozeltema" -> OzelTemaEkrani(Ayarlar(this@MainActivity), geri) { ekran = it }
                             else -> AyarlarEkrani(Ayarlar(this@MainActivity)) { ekran = it }
                         }
                     }
@@ -265,6 +266,9 @@ private fun AyarlarEkrani(ayarlar: Ayarlar, git: (String) -> Unit) {
                         ayarlar.tema = t.kimlik
                     }
                 }
+                item {
+                    TemaKarti(ayarlar.ozelTema(), secili = etkin == "ozel") { git("ozeltema") }
+                }
             }
         }
         if (tema == Ayarlar.TEMA_OTO_CAM) {
@@ -286,7 +290,8 @@ private fun AyarlarEkrani(ayarlar: Ayarlar, git: (String) -> Unit) {
                 )
             }
         }
-        if (tema == Ayarlar.TEMA_OTO_CAM || tema == "cam" || tema == "camkoyu") {
+        item { Kart { BaglantiSatiri("Kendi temanı oluştur", son = true) { git("ozeltema") } } }
+        if (tema == Ayarlar.TEMA_OTO_CAM || tema == "cam" || tema == "camkoyu" || (tema == "ozel" && ayarlar.ozelCam)) {
             item { Kart { BaglantiSatiri("Cam tema görseli", son = true) { git("gorsel") } } }
         }
         item { Baslik("KLAVYE MODU") }
@@ -993,5 +998,124 @@ private fun YedekEkrani(geri: () -> Unit) {
                 fontSize = 13.sp, color = Color(0xFF5B6470),
             )
         }
+    }
+}
+
+
+// ---------------------------------------------------------------- Kendi teman
+
+private val RENK_PALETI = listOf(
+    0xFFFFFFFF, 0xFFF3EEE4, 0xFFE4EAEE, 0xFFC3CFD7, 0xFF9DBACB, 0xFF7FA2B6, 0xFF34647B, 0xFF0E4464,
+    0xFF1F3A4D, 0xFF22333E, 0xFF0F1C24, 0xFF1F2937, 0xFF000000, 0xFF5B6470, 0xFFA4492E, 0xFFB95C3F,
+    0xFFE0A526, 0xFF3F7D58, 0xFF22B3AE, 0xFF2F6FB0, 0xFF6B4FA0, 0xFFC2185B, 0xFFF6D6D9, 0xFFDDEBDD,
+).map { it.toInt() }
+
+@Composable
+private fun OzelTemaEkrani(ayarlar: Ayarlar, geri: () -> Unit, git: (String) -> Unit) {
+    var zemin by remember { mutableStateOf(ayarlar.ozelZemin) }
+    var tus by remember { mutableStateOf(ayarlar.ozelTus) }
+    var vurgu by remember { mutableStateOf(ayarlar.ozelVurgu) }
+    var cam by remember { mutableStateOf(ayarlar.ozelCam) }
+    var kullanildi by remember { mutableStateOf(false) }
+    val t = Tema.ozel(zemin, tus, vurgu, cam)
+
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        item { UstCubuk("Kendi Temanı Oluştur", geri = geri) }
+        item { TemaOnizleme(t) }
+        item { RenkSatiri("Zemin", zemin) { zemin = it; kullanildi = false } }
+        item { RenkSatiri("Tuşlar", tus) { tus = it; kullanildi = false } }
+        item { RenkSatiri("Gönder tuşu ve vurgu", vurgu) { vurgu = it; kullanildi = false } }
+        item {
+            Kart {
+                AnahtarSatiri(
+                    "Buzlu cam görünümü", cam, son = true,
+                    aciklama = "Tuşlar yarı saydam olur, zemine renk geçişi gelir. Galeriden görsel de eklenebilir.",
+                ) { cam = it; kullanildi = false }
+            }
+        }
+        item {
+            Text("Yazı renkleri seçtiğiniz renklere göre otomatik ayarlanır; her zaman okunur kalır.", fontSize = 13.sp, color = Color(0xFF5B6470))
+        }
+        item {
+            AnaDugme(if (kullanildi) "Tema uygulandı ✓" else "Bu temayı kullan") {
+                ayarlar.ozelZemin = zemin; ayarlar.ozelTus = tus; ayarlar.ozelVurgu = vurgu; ayarlar.ozelCam = cam
+                ayarlar.tema = "ozel"
+                kullanildi = true
+            }
+        }
+        if (cam) {
+            item {
+                Kart {
+                    BaglantiSatiri("Arka plana görsel ekle", son = true) {
+                        ayarlar.ozelZemin = zemin; ayarlar.ozelTus = tus; ayarlar.ozelVurgu = vurgu; ayarlar.ozelCam = cam
+                        git("gorsel")
+                    }
+                }
+            }
+        }
+        item { Spacer(Modifier.height(30.dp)) }
+    }
+}
+
+@Composable
+private fun RenkSatiri(baslik: String, secili: Int, sec: (Int) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(baslik, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Metin)
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(RENK_PALETI) { r ->
+                val on = r == secili
+                Box(
+                    Modifier.size(40.dp).clip(CircleShape)
+                        .border(BorderStroke(if (on) 3.dp else 1.dp, if (on) Lacivert else Color(0xFFD5DAE1)), CircleShape)
+                        .padding(if (on) 5.dp else 0.dp)
+                        .clip(CircleShape)
+                        .background(Color(r))
+                        .clickable { sec(r) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TemaOnizleme(t: Tema) {
+    val zeminMod = if (t.gorselli) Modifier.background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(t.gradUst), Color(t.gradAlt))))
+    else Modifier.background(Color(t.zemin))
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).then(zeminMod).padding(8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Row(Modifier.fillMaxWidth().height(30.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("+", color = Color(t.serit), fontSize = 20.sp, modifier = Modifier.padding(horizontal = 10.dp))
+            Text("merhaba", color = Color(t.serit), fontSize = 14.sp, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            Text("merhabalar", color = Color(t.serit), fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        }
+        listOf("qwertyuıopğü", "asdfghjklşi", "zxcvbnmöç").forEachIndexed { i, satir ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (i == 2) OnizlemeTus("⇧", t.ozel, t.ozelYazi, t, 1.4f)
+                satir.forEach { h -> OnizlemeTus(h.toString(), t.tus, t.yazi, t, 1f) }
+                if (i == 2) OnizlemeTus("⌫", t.ozel, t.ozelYazi, t, 1.4f)
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            OnizlemeTus("?123", t.ozel, t.ozelYazi, t, 1.6f)
+            OnizlemeTus("Türkçe", t.tus, t.yazi, t, 5f)
+            OnizlemeTus("↵", t.vurgu, t.vurguYazi, t, 1.6f)
+        }
+    }
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.RowScope.OnizlemeTus(etiket: String, zemin: Int, yazi: Int, t: Tema, agirlik: Float) {
+    Box(
+        Modifier.weight(agirlik).height(36.dp).clip(RoundedCornerShape(6.dp)).background(Color(zemin))
+            .then(if (t.camKenar != 0) Modifier.border(1.dp, Color(t.camKenar), RoundedCornerShape(6.dp)) else Modifier),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(etiket, color = Color(yazi), fontSize = if (etiket.length > 1) 11.sp else 15.sp, maxLines = 1)
     }
 }

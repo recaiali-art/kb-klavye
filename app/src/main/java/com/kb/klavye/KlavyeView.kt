@@ -412,10 +412,13 @@ class KlavyeView(context: Context) : View(context) {
         if (ham.width.toFloat() / ham.height > oran) { gh = ham.height; gw = (gh * oran).toInt().coerceAtLeast(1) }
         else { gw = ham.width; gh = (gw / oran).toInt().coerceAtLeast(1) }
         val kirp = android.graphics.Bitmap.createBitmap(ham, (ham.width - gw) / 2, (ham.height - gh) / 2, gw, gh)
-        val bolen = 1f + gorselBulanik.coerceIn(0, 30) / 1.6f
-        val hedefG = (g / bolen / 2f).toInt().coerceIn(8, 1080)
-        val hedefY = (y / bolen / 2f).toInt().coerceIn(8, 1080)
-        return android.graphics.Bitmap.createScaledBitmap(kirp, hedefG, hedefY, true)
+        // Görseli makul bir boyuta indir (ekranın ~1/3'ü), sonra gerçek bulanıklaştırma uygula.
+        // Küçük bulanık resim büyütülünce yumuşak görünür; piksel piksel olmaz.
+        val hedefG = (g / 3f).toInt().coerceIn(32, 600)
+        val hedefY = (y / 3f).toInt().coerceIn(32, 600)
+        val kucuk = android.graphics.Bitmap.createScaledBitmap(kirp, hedefG, hedefY, true)
+        val yaricap = (gorselBulanik.coerceIn(0, 30) * 0.6f).toInt()
+        return if (yaricap > 0) Bulaniklastir.uygula(kucuk, yaricap) else kucuk
     }
 
     private fun tekelYanCiz(canvas: Canvas) {

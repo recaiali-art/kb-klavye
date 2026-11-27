@@ -83,5 +83,48 @@ data class Tema(
         val HEPSI = listOf(CAM, CAM_KOYU, ACIK, KOYU, IZNIK, KB)
 
         fun bul(kimlik: String): Tema = HEPSI.firstOrNull { it.kimlik == kimlik } ?: CAM
+
+        // ---- Kendi teman: kullanıcının seçtiği üç renkten tüm tema türetilir ----
+        private fun parlaklik(renk: Int): Double = android.graphics.Color.luminance(renk or 0xFF000000.toInt()).toDouble()
+        private fun karistir(a: Int, b: Int, oran: Float): Int {
+            fun k(x: Int, y: Int) = (x + (y - x) * oran).toInt().coerceIn(0, 255)
+            return android.graphics.Color.argb(
+                k(android.graphics.Color.alpha(a), android.graphics.Color.alpha(b)),
+                k(android.graphics.Color.red(a), android.graphics.Color.red(b)),
+                k(android.graphics.Color.green(a), android.graphics.Color.green(b)),
+                k(android.graphics.Color.blue(a), android.graphics.Color.blue(b)),
+            )
+        }
+        private fun saydam(renk: Int, alfa: Int) = (renk and 0x00FFFFFF) or (alfa shl 24)
+        private fun karsit(renk: Int): Int = if (parlaklik(renk) > 0.42) c(0xFF14222B) else c(0xFFF4F7F9)
+
+        /** Zemin, tuş ve vurgu renginden okunaklı bir tema kurar. [cam]: yarı saydam tuşlar ve renk geçişli zemin. */
+        fun ozel(zemin: Int, tus: Int, vurgu: Int, cam: Boolean): Tema {
+            val koyuZemin = parlaklik(zemin) < 0.35
+            val tusRenk = if (cam) saydam(tus, 0xBF) else tus
+            val ozelRenk = if (cam) saydam(karistir(tus, zemin, 0.5f), 0x80) else karistir(tus, zemin, 0.45f)
+            val seritYazi = karsit(zemin)
+            return Tema(
+                "ozel", "Kendi temam",
+                zemin = zemin,
+                tus = tusRenk,
+                yazi = karsit(karistir(tus, zemin, if (cam) 0.25f else 0f)),
+                ozel = ozelRenk,
+                ozelYazi = karsit(karistir(tus, zemin, 0.5f)),
+                vurgu = vurgu,
+                vurguYazi = karsit(vurgu),
+                golge = if (cam) saydam(c(0xFF000000), if (koyuZemin) 0x40 else 0x22) else karistir(zemin, c(0xFF000000), 0.3f),
+                serit = seritYazi,
+                ayrac = karistir(zemin, seritYazi, 0.25f),
+                ipucu = karistir(seritYazi, zemin, 0.35f),
+                balon = tus,
+                basili = saydam(karsit(tus), 0x30),
+                camKenar = if (cam) saydam(c(0xFFFFFFFF), if (koyuZemin) 0x33 else 0xA6) else 0,
+                perde = 0,
+                gorselli = cam,
+                gradUst = if (cam) karistir(zemin, c(0xFFFFFFFF), if (koyuZemin) 0.12f else 0.35f) else 0,
+                gradAlt = if (cam) karistir(zemin, c(0xFF000000), 0.12f) else 0,
+            )
+        }
     }
 }
