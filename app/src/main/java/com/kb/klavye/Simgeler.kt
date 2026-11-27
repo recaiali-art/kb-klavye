@@ -70,15 +70,20 @@ class Simgeler(private val d: Float) {
 
     // ------------------------------------------------------------------ Tuşlar
 
-    private val SHIFT_OK = "M8.5 18.3v-7H4.3L12 3.1l7.7 8.2h-4.2v7Z"
+    private val SHIFT_OK = "M8.5 19.5v-7H4.3L12 4.3l7.7 8.2h-4.2v7Z"
+    private val SHIFT_OK_YUKARIDA = "M8.5 17.6v-7H4.3L12 2.4l7.7 8.2h-4.2v7Z"
 
-    /** Boş ok: küçük harf. Dolu ok: tek büyük harf. Dolu ok + dolu taban: büyük harf kilidi. */
+    /** Boş ok: küçük harf. Dolu ok: tek büyük harf. Dolu ok + alt çizgi: büyük harf kilidi. */
     fun shift(k: Canvas, x: Float, y: Float, boyut: Float, renk: Int, dolu: Boolean, kilit: Boolean) {
         hazirla(x, y, boyut, renk)
-        if (dolu || kilit) f(k, SHIFT_OK)
-        c(k, SHIFT_OK)
-        if (kilit) k.drawRect(X(8.5f), Y(20.3f), X(15.5f), Y(22.9f), dolgu)
-        else c(k, "M8.5 20.6h7M8.5 22.6h7")
+        if (kilit) {
+            f(k, SHIFT_OK_YUKARIDA)
+            c(k, SHIFT_OK_YUKARIDA)
+            c(k, "M8.5 21h7")
+        } else {
+            if (dolu) f(k, SHIFT_OK)
+            c(k, SHIFT_OK)
+        }
     }
 
     fun sil(k: Canvas, x: Float, y: Float, boyut: Float, renk: Int) {
@@ -100,7 +105,7 @@ class Simgeler(private val d: Float) {
 
     fun emoji(k: Canvas, x: Float, y: Float, boyut: Float, renk: Int) {
         hazirla(x, y, boyut, renk)
-        c(k, "M18.4 5.6A9 9 0 1 0 21 12")
+        daire(k, 12f, 12f, 9f)
         c(k, "M8.3 14.6a4.4 4.4 0 0 0 7.4 0")
         nokta(k, 8.2f, 8.6f)
         nokta(k, 14.2f, 8.6f)

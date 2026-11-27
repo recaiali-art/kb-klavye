@@ -191,12 +191,69 @@ class Ayarlar(context: Context) {
         get() = p.getBoolean("ozel_cam", false)
         set(v) = p.edit().putBoolean("ozel_cam", v).apply()
 
-    fun ozelTema(): Tema = Tema.ozel(ozelZemin, ozelTus, ozelVurgu, ozelCam)
+    /** Kullanıcının oluşturduğu, adlandırdığı tema. Kimliği ayarlarda "ozel:<id>" olarak tutulur. */
+    data class OzelTema(val id: String, val ad: String, val zemin: Int, val tus: Int, val vurgu: Int, val cam: Boolean) {
+        val kimlik get() = "ozel:$id"
+        fun tema(): Tema = Tema.ozel(zemin, tus, vurgu, cam, kimlik, ad)
+    }
 
-    /** Seçili temanın kendisi (kendi teman dahil). */
+    /** Kendi temaların listesi. Eski tek "Kendi temam" ayarı ilk okumada listeye taşınır. */
+    var ozelTemalar: List<OzelTema>
+        get() {
+            val ham = p.getString("ozel_temalar", null)
+            if (ham == null) {
+                if (!p.contains("ozel_zemin")) return emptyList()
+                val eski = OzelTema("1", "Kendi temam", ozelZemin, ozelTus, ozelVurgu, ozelCam)
+                ozelTemalar = listOf(eski)
+                if (tema == "ozel") tema = eski.kimlik
+                return listOf(eski)
+            }
+            return runCatching {
+                val dizi = org.json.JSONArray(ham)
+                (0 until dizi.length()).map { i ->
+                    val o = dizi.getJSONObject(i)
+                    OzelTema(o.getString("id"), o.getString("ad"), o.getInt("zemin"), o.getInt("tus"), o.getInt("vurgu"), o.getBoolean("cam"))
+                }
+            }.getOrDefault(emptyList())
+        }
+        set(v) {
+            val dizi = org.json.JSONArray()
+            v.forEach { t ->
+                dizi.put(org.json.JSONObject().put("id", t.id).put("ad", t.ad).put("zemin", t.zemin)
+                    .put("tus", t.tus).put("vurgu", t.vurgu).put("cam", t.cam))
+            }
+            p.edit().putString("ozel_temalar", dizi.toString()).apply()
+        }
+
+    fun ozelTemaBul(id: String): OzelTema? = ozelTemalar.firstOrNull { it.id == id }
+
+    /** Aynı kimlikli temayı günceller ya da sona ekler. */
+    fun ozelTemaKaydet(t: OzelTema) {
+        val liste = ozelTemalar.toMutableList()
+        val i = liste.indexOfFirst { it.id == t.id }
+        if (i >= 0) liste[i] = t else liste.add(t)
+        ozelTemalar = liste
+    }
+
+    fun ozelTemaSil(id: String) {
+        ozelTemalar = ozelTemalar.filter { it.id != id }
+        if (tema == "ozel:$id") tema = TEMA_OTO_CAM
+    }
+
+    fun yeniOzelTemaId(): String = ((ozelTemalar.mapNotNull { it.id.toIntOrNull() }.maxOrNull() ?: 0) + 1).toString()
+
+    /** Hazır temalar ve kendi temaların, sırayla. */
+    fun tumTemalar(): List<Tema> = Tema.HEPSI + ozelTemalar.map { it.tema() }
+
+    /** Seçili temanın kendisi (kendi temaların dahil). */
     fun temaNesnesi(): Tema {
         val k = etkinTema()
-        return if (k == "ozel") ozelTema() else Tema.bul(k)
+        if (k.startsWith("ozel")) {
+            val liste = ozelTemalar
+            val t = liste.firstOrNull { it.kimlik == k } ?: liste.firstOrNull()
+            if (t != null) return t.tema()
+        }
+        return Tema.bul(k)
     }
 
     /** Otomatik cam: telefon gece modundaysa Koyu cam, değilse Açık cam. */

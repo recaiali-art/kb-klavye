@@ -102,13 +102,15 @@ class MainActivity : ComponentActivity() {
                     } else {
                         BackHandler(enabled = ekran != "ana") { ekran = "ana" }
                         val geri = { ekran = "ana" }
-                        when (ekran) {
+                        val ozelId = if (ekran.startsWith("ozeltema:")) ekran.removePrefix("ozeltema:") else null
+                        if (ozelId != null) OzelTemaEkrani(Ayarlar(this@MainActivity), ozelId, geri) { ekran = it }
+                        else when (ekran) {
                             "kisayollar" -> KisayollarEkrani(geri)
                             "sozluk" -> SozlukEkrani(geri)
                             "pano" -> PanoAyarEkrani(Ayarlar(this@MainActivity), geri) { ekran = it }
                             "gorsel" -> GorselEkrani(Ayarlar(this@MainActivity), geri)
                             "yedek" -> YedekEkrani(geri)
-                            "ozeltema" -> OzelTemaEkrani(Ayarlar(this@MainActivity), geri) { ekran = it }
+                            "ozeltema" -> OzelTemaEkrani(Ayarlar(this@MainActivity), null, geri) { ekran = it }
                             else -> AyarlarEkrani(Ayarlar(this@MainActivity)) { ekran = it }
                         }
                     }
@@ -266,8 +268,11 @@ private fun AyarlarEkrani(ayarlar: Ayarlar, git: (String) -> Unit) {
                         ayarlar.tema = t.kimlik
                     }
                 }
-                item {
-                    TemaKarti(ayarlar.ozelTema(), secili = etkin == "ozel") { git("ozeltema") }
+                items(ayarlar.ozelTemalar) { o ->
+                    TemaKarti(o.tema(), secili = etkin == o.kimlik) {
+                        tema = o.kimlik
+                        ayarlar.tema = o.kimlik
+                    }
                 }
             }
         }
@@ -290,8 +295,15 @@ private fun AyarlarEkrani(ayarlar: Ayarlar, git: (String) -> Unit) {
                 )
             }
         }
-        item { Kart { BaglantiSatiri("Kendi temanı oluştur", son = true) { git("ozeltema") } } }
-        if (tema == Ayarlar.TEMA_OTO_CAM || tema == "cam" || tema == "camkoyu" || (tema == "ozel" && ayarlar.ozelCam)) {
+        item {
+            Kart {
+                ayarlar.ozelTemalar.forEach { o ->
+                    BaglantiSatiri("“${o.ad}” temasını düzenle") { git("ozeltema:${o.id}") }
+                }
+                BaglantiSatiri("Yeni tema oluştur", son = true) { git("ozeltema") }
+            }
+        }
+        if (tema.isNotEmpty() && ayarlar.temaNesnesi().gorselli) {
             item { Kart { BaglantiSatiri("Cam tema görseli", son = true) { git("gorsel") } } }
         }
         item { Baslik("KLAVYE MODU") }
@@ -1040,20 +1052,41 @@ private val RENK_PALETI = listOf(
 ).map { it.toInt() }
 
 @Composable
-private fun OzelTemaEkrani(ayarlar: Ayarlar, geri: () -> Unit, git: (String) -> Unit) {
-    var zemin by remember { mutableStateOf(ayarlar.ozelZemin) }
-    var tus by remember { mutableStateOf(ayarlar.ozelTus) }
-    var vurgu by remember { mutableStateOf(ayarlar.ozelVurgu) }
-    var cam by remember { mutableStateOf(ayarlar.ozelCam) }
+private fun OzelTemaEkrani(ayarlar: Ayarlar, duzenlenen: String?, geri: () -> Unit, git: (String) -> Unit) {
+    val mevcut = remember { duzenlenen?.let { ayarlar.ozelTemaBul(it) } }
+    var id by remember { mutableStateOf(mevcut?.id) }
+    val varsayilanAd = remember { "Temam ${ayarlar.ozelTemalar.size + 1}" }
+    var ad by remember { mutableStateOf(mevcut?.ad ?: varsayilanAd) }
+    var zemin by remember { mutableStateOf(mevcut?.zemin ?: 0xFF1F3A4D.toInt()) }
+    var tus by remember { mutableStateOf(mevcut?.tus ?: 0xFFF3EEE4.toInt()) }
+    var vurgu by remember { mutableStateOf(mevcut?.vurgu ?: 0xFFA4492E.toInt()) }
+    var cam by remember { mutableStateOf(mevcut?.cam ?: false) }
     var kullanildi by remember { mutableStateOf(false) }
-    val t = Tema.ozel(zemin, tus, vurgu, cam)
+    var silmeSor by remember { mutableStateOf(false) }
+    val t = Tema.ozel(zemin, tus, vurgu, cam, ad = ad)
+
+    fun kaydet(): Ayarlar.OzelTema {
+        val kimlik = id ?: ayarlar.yeniOzelTemaId().also { id = it }
+        val o = Ayarlar.OzelTema(kimlik, ad.trim().ifEmpty { varsayilanAd }, zemin, tus, vurgu, cam)
+        ayarlar.ozelTemaKaydet(o)
+        return o
+    }
 
     LazyColumn(
         Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        item { UstCubuk("Kendi Temanı Oluştur", geri = geri) }
+        item { UstCubuk(if (id == null) "Yeni Tema" else "Temayı Düzenle", geri = geri) }
+        item {
+            OutlinedTextField(
+                value = ad,
+                onValueChange = { ad = it.take(24); kullanildi = false },
+                label = { Text("Tema adı") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
         item { TemaOnizleme(t) }
         item { RenkSatiri("Zemin", zemin) { zemin = it; kullanildi = false } }
         item { RenkSatiri("Tuşlar", tus) { tus = it; kullanildi = false } }
@@ -1070,9 +1103,9 @@ private fun OzelTemaEkrani(ayarlar: Ayarlar, geri: () -> Unit, git: (String) -> 
             Text("Yazı renkleri seçtiğiniz renklere göre otomatik ayarlanır; her zaman okunur kalır.", fontSize = 13.sp, color = Color(0xFF5B6470))
         }
         item {
-            AnaDugme(if (kullanildi) "Tema uygulandı ✓" else "Bu temayı kullan") {
-                ayarlar.ozelZemin = zemin; ayarlar.ozelTus = tus; ayarlar.ozelVurgu = vurgu; ayarlar.ozelCam = cam
-                ayarlar.tema = "ozel"
+            AnaDugme(if (kullanildi) "Kaydedildi ve kullanılıyor ✓" else "Kaydet ve kullan") {
+                val o = kaydet()
+                ayarlar.tema = o.kimlik
                 kullanildi = true
             }
         }
@@ -1080,13 +1113,37 @@ private fun OzelTemaEkrani(ayarlar: Ayarlar, geri: () -> Unit, git: (String) -> 
             item {
                 Kart {
                     BaglantiSatiri("Arka plana görsel ekle", son = true) {
-                        ayarlar.ozelZemin = zemin; ayarlar.ozelTus = tus; ayarlar.ozelVurgu = vurgu; ayarlar.ozelCam = cam
+                        val o = kaydet()
+                        ayarlar.tema = o.kimlik
                         git("gorsel")
                     }
                 }
             }
         }
+        if (id != null) {
+            item {
+                TextButton(onClick = { silmeSor = true }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Bu temayı sil", color = Color(0xFFB3261E), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
         item { Spacer(Modifier.height(30.dp)) }
+    }
+
+    if (silmeSor) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { silmeSor = false },
+            title = { Text("“${ad.trim()}” silinsin mi?") },
+            text = { Text("Bu tema kullanılıyorsa klavye otomatik cam temaya döner.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    id?.let { ayarlar.ozelTemaSil(it) }
+                    silmeSor = false
+                    geri()
+                }) { Text("Sil", color = Color(0xFFB3261E)) }
+            },
+            dismissButton = { TextButton(onClick = { silmeSor = false }) { Text("Vazgeç") } },
+        )
     }
 }
 

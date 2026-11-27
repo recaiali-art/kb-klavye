@@ -899,10 +899,11 @@ class KlavyeView(context: Context) : View(context) {
                 }
                 val noktalama = tus.etiket == "," || tus.etiket == "."
                 if (tus.ipucu.isNotEmpty() && (noktalama || (ipuclari && sayfa == Sayfa.HARF))) {
-                    yaziBoya.textSize = (if (noktalama) 12f else 10f) * sp
-                    yaziBoya.color = t.ipucu
+                    yaziBoya.textSize = (if (noktalama) 15f else 10f) * sp
+                    // Virgül/nokta ipucu: daha büyük ama solgun, ana karakterle yarışmasın.
+                    yaziBoya.color = if (noktalama) (t.ipucu and 0x00FFFFFF) or ((android.graphics.Color.alpha(t.ipucu) * 0.55f).toInt() shl 24) else t.ipucu
                     yaziBoya.textAlign = Paint.Align.RIGHT
-                    canvas.drawText(tus.ipucu, rect.right - 4f * d, rect.top + 11f * d, yaziBoya)
+                    canvas.drawText(tus.ipucu, rect.right - (if (noktalama) 5f else 4f) * d, rect.top + (if (noktalama) 15f else 11f) * d, yaziBoya)
                     yaziBoya.textAlign = Paint.Align.CENTER
                 }
             }

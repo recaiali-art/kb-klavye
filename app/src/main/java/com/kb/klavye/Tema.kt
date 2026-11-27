@@ -99,13 +99,13 @@ data class Tema(
         private fun karsit(renk: Int): Int = if (parlaklik(renk) > 0.42) c(0xFF14222B) else c(0xFFF4F7F9)
 
         /** Zemin, tuş ve vurgu renginden okunaklı bir tema kurar. [cam]: yarı saydam tuşlar ve renk geçişli zemin. */
-        fun ozel(zemin: Int, tus: Int, vurgu: Int, cam: Boolean): Tema {
+        fun ozel(zemin: Int, tus: Int, vurgu: Int, cam: Boolean, kimlik: String = "ozel", ad: String = "Kendi temam"): Tema {
             val koyuZemin = parlaklik(zemin) < 0.35
             val tusRenk = if (cam) saydam(tus, 0xBF) else tus
             val ozelRenk = if (cam) saydam(karistir(tus, zemin, 0.5f), 0x80) else karistir(tus, zemin, 0.45f)
             val seritYazi = karsit(zemin)
             return Tema(
-                "ozel", "Kendi temam",
+                kimlik, ad,
                 zemin = zemin,
                 tus = tusRenk,
                 yazi = karsit(karistir(tus, zemin, if (cam) 0.25f else 0f)),

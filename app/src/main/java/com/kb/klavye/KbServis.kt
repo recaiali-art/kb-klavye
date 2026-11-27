@@ -513,7 +513,7 @@ class KbServis : InputMethodService(), KlavyeView.Dinleyici {
                 onerileriGuncelle()
             }
             "tema" -> {
-                val liste = Tema.HEPSI
+                val liste = ayarlar.tumTemalar()
                 val simdiki = liste.indexOfFirst { it.kimlik == v.tema.kimlik }
                 val yeni = liste[(simdiki + 1) % liste.size]
                 ayarlar.tema = yeni.kimlik
