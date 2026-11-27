@@ -88,6 +88,20 @@ object Sozluk {
 
     const val ELLE_EKLENDI = 1000
 
+    /** Yedekten geri yüklendikten sonra kişisel sözlüğü dosyadan yeniden okur. */
+    @Synchronized
+    fun kisiselYenidenOku(context: Context) {
+        ogrenilen.clear()
+        val dosya = File(context.applicationContext.filesDir, "ogrenilen.tsv")
+        if (dosya.exists()) {
+            dosya.readLines(Charsets.UTF_8).forEach { s ->
+                val i = s.indexOf('\t')
+                if (i > 0) ogrenilen[s.substring(0, i)] = s.substring(i + 1).toIntOrNull() ?: 1
+            }
+        }
+        degisti = false
+    }
+
     /** Kişisel sözlük: kelime ve sayısı. Sayı [ELLE_EKLENDI] ve üstüyse kullanıcı elle eklemiştir. */
     @Synchronized
     fun kisiselListe(): List<Pair<String, Int>> =

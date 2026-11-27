@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.inputmethodservice.InputMethodService
+import android.inputmethodservice.InputMethodService.Insets
 import android.media.AudioManager
 import android.os.Build
 import android.text.InputType
@@ -113,6 +114,10 @@ class KbServis : InputMethodService(), KlavyeView.Dinleyici {
         gizli = ayarlar.gizliMod || alanGizli
 
         v.tema = Tema.bul(ayarlar.etkinTema())
+        v.modAyarla(ayarlar.mod, ayarlar.tekelSag, ayarlar.olcek, ayarlar.altBosluk, ayarlar.yuzenX, ayarlar.yuzenY)
+        v.gorselAyarla(gorselYukle(), ayarlar.gorselBulanik, ayarlar.gorselPerde)
+        v.boyutModu = false
+        v.modSecimAcik = false
         gezinmeCubugunuBoya(v.tema)
         v.ipuclari = ayarlar.ipuclari
         v.uzunBasmaMs = ayarlar.uzunBasmaMs
@@ -511,6 +516,7 @@ class KbServis : InputMethodService(), KlavyeView.Dinleyici {
                 gezinmeCubugunuBoya(yeni)
             }
             "kisayol" -> { v.aracAcik = false; uygulamayiAc("kisayollar") }
+            "mod" -> { v.aracAcik = false; v.modSecimAcik = true }
             "ayarlar" -> { v.aracAcik = false; uygulamayiAc(null) }
         }
     }
@@ -518,14 +524,18 @@ class KbServis : InputMethodService(), KlavyeView.Dinleyici {
     /** Klavyenin altındaki Android gezinme çubuğunu klavyenin alt rengine boyar; simgeleri zemine göre açık/koyu yapar. */
     private fun gezinmeCubugunuBoya(t: Tema) {
         val w = window?.window ?: return
-        val renk = if (t.gorselli) t.gradAlt else t.zemin
+        val renk = when {
+            ayarlar.mod == "yuzen" -> Color.TRANSPARENT
+            t.gorselli -> t.gradAlt
+            else -> t.zemin
+        }
         runCatching {
             w.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
             @Suppress("DEPRECATION")
             w.clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION)
             @Suppress("DEPRECATION")
             w.navigationBarColor = renk
-            val acik = Color.luminance(renk) > 0.5f
+            val acik = if (renk == Color.TRANSPARENT) !t.kimlik.contains("koyu") else Color.luminance(renk) > 0.5f
             if (Build.VERSION.SDK_INT >= 30) {
                 w.insetsController?.setSystemBarsAppearance(
                     if (acik) WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS else 0,
@@ -540,6 +550,72 @@ class KbServis : InputMethodService(), KlavyeView.Dinleyici {
                 dv.systemUiVisibility = if (acik) dv.systemUiVisibility or bayrak else dv.systemUiVisibility and bayrak.inv()
             }
         }
+    }
+
+    // ------------------------------------------------------------ Klavye modları
+    override fun modSecildi(mod: String) {
+        val v = gorunum ?: return
+        v.modSecimAcik = false
+        if (mod == "boyut") {
+            if (v.mod == "yuzen") {
+                ayarlar.mod = "tam"
+                v.modAyarla("tam", ayarlar.tekelSag, ayarlar.olcek, ayarlar.altBosluk, ayarlar.yuzenX, ayarlar.yuzenY)
+            }
+            v.boyutModu = true
+        } else {
+            ayarlar.mod = mod
+            v.modAyarla(mod, ayarlar.tekelSag, ayarlar.olcek, ayarlar.altBosluk, ayarlar.yuzenX, ayarlar.yuzenY)
+            gezinmeCubugunuBoya(v.tema)
+        }
+    }
+
+    override fun boyutKaydet(olcek: Float, altBosluk: Float) {
+        ayarlar.olcek = olcek
+        ayarlar.altBosluk = altBosluk
+    }
+
+    override fun yuzenKonumKaydet(x: Float, y: Float) {
+        ayarlar.yuzenX = x
+        ayarlar.yuzenY = y
+    }
+
+    override fun tekelTarafDegistir() {
+        val v = gorunum ?: return
+        ayarlar.tekelSag = !ayarlar.tekelSag
+        v.modAyarla("tekel", ayarlar.tekelSag, ayarlar.olcek, ayarlar.altBosluk, ayarlar.yuzenX, ayarlar.yuzenY)
+    }
+
+    /** Yüzen modda uygulama tam ekran kalır; yalnızca klavye kartı dokunmaya açıktır. */
+    override fun onComputeInsets(outInsets: Insets) {
+        super.onComputeInsets(outInsets)
+        val v = gorunum ?: return
+        if (v.mod != "yuzen" || !v.isShown) return
+        val konum = IntArray(2)
+        v.getLocationInWindow(konum)
+        val alt = konum[1] + v.height
+        outInsets.contentTopInsets = alt
+        outInsets.visibleTopInsets = alt
+        outInsets.touchableInsets = Insets.TOUCHABLE_INSETS_REGION
+        val k = v.kartRect
+        outInsets.touchableRegion.set(
+            konum[0] + k.left.toInt(), konum[1] + k.top.toInt(),
+            konum[0] + k.right.toInt(), konum[1] + k.bottom.toInt(),
+        )
+    }
+
+    // ------------------------------------------------------------ Cam görseli
+    private var gorselOnbellek: android.graphics.Bitmap? = null
+    private var gorselZamani = 0L
+
+    private fun gorselYukle(): android.graphics.Bitmap? {
+        if (!ayarlar.camGorsel) return null
+        val f = java.io.File(filesDir, GorselDeposu.DOSYA)
+        if (!f.exists()) return null
+        if (gorselOnbellek != null && gorselZamani == f.lastModified()) return gorselOnbellek
+        val bmp = runCatching { android.graphics.BitmapFactory.decodeFile(f.absolutePath) }.getOrNull()
+        gorselOnbellek = bmp
+        gorselZamani = f.lastModified()
+        return bmp
     }
 
     private fun uygulamayiAc(ekran: String?) {

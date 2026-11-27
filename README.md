@@ -23,6 +23,11 @@ Android için gizlilik odaklı Türkçe Q klavye. **İnternet izni yoktur**: yaz
 - Boşluğa basılı tutup kaydırarak imleç; sil tuşundan sola kaydırarak kelime silme
 - Kişisel sözlük ekranı
 
+## 3. aşamada eklenenler
+- Klavye modları: Tam, Tek el (sağ/sol), Yüzen (sürüklenebilir), Bölünmüş, Boyut ayarı
+- Cam tema için galeriden görsel (bulanıklık ve perde ayarıyla)
+- Yerel yedekleme ve geri yükleme (isteğe bağlı AES-256 şifreleme)
+
 ## Derleme
 Her `main` gönderiminde GitHub Actions APK'yı derleyip **Releases**'a yükler.
 Yerelde: Android Studio ile açıp `assembleRelease`.

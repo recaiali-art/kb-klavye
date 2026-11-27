@@ -7,7 +7,10 @@ import android.provider.Settings
 import android.view.inputmethod.InputMethodManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -39,6 +42,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -51,9 +55,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -98,6 +106,8 @@ class MainActivity : ComponentActivity() {
                             "kisayollar" -> KisayollarEkrani(geri)
                             "sozluk" -> SozlukEkrani(geri)
                             "pano" -> PanoAyarEkrani(Ayarlar(this@MainActivity), geri) { ekran = it }
+                            "gorsel" -> GorselEkrani(Ayarlar(this@MainActivity), geri)
+                            "yedek" -> YedekEkrani(geri)
                             else -> AyarlarEkrani(Ayarlar(this@MainActivity)) { ekran = it }
                         }
                     }
@@ -276,6 +286,26 @@ private fun AyarlarEkrani(ayarlar: Ayarlar, git: (String) -> Unit) {
                 )
             }
         }
+        if (tema == Ayarlar.TEMA_OTO_CAM || tema == "cam" || tema == "camkoyu") {
+            item { Kart { BaglantiSatiri("Cam tema görseli", son = true) { git("gorsel") } } }
+        }
+        item { Baslik("KLAVYE MODU") }
+        item {
+            var mod by remember { mutableStateOf(ayarlar.mod) }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SecimSatiri(listOf("tam" to "Tam", "tekel" to "Tek el", "yuzen" to "Yüzen", "bolunmus" to "Bölünmüş"), mod) {
+                    mod = it; ayarlar.mod = it
+                }
+                Text(
+                    "Klavyedeyken + › Klavye modu ile de değiştirebilirsiniz. Tuş yüksekliği ve konum için oradaki \"Boyut\" seçeneğini kullanın.",
+                    fontSize = 13.sp, color = Color(0xFF5B6470),
+                )
+                Text(
+                    "Boyutu sıfırla", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Lacivert,
+                    modifier = Modifier.clickable { ayarlar.olcek = 1f; ayarlar.altBosluk = 0f; ayarlar.yuzenX = -1f; ayarlar.yuzenY = -1f }.padding(vertical = 8.dp),
+                )
+            }
+        }
         item { Baslik("YAZMA") }
         item {
             Kart {
@@ -350,6 +380,8 @@ private fun AyarlarEkrani(ayarlar: Ayarlar, git: (String) -> Unit) {
                 )
             }
         }
+        item { Baslik("YEDEKLEME") }
+        item { Kart { BaglantiSatiri("Yedek al / geri yükle", son = true) { git("yedek") } } }
         item { Baslik("HAKKINDA") }
         item {
             Kart {
@@ -782,5 +814,184 @@ private fun SozlukEkrani(geri: () -> Unit) {
             },
             dismissButton = { TextButton(onClick = { onay = false }) { Text("Vazgeç") } },
         )
+    }
+}
+
+
+// ---------------------------------------------------------------- Cam tema görseli
+
+@Composable
+private fun GorselEkrani(ayarlar: Ayarlar, geri: () -> Unit) {
+    val ctx = LocalContext.current
+    var surum by remember { mutableStateOf(0) }
+    var acik by remember { mutableStateOf(ayarlar.camGorsel && GorselDeposu.var_mi(ctx)) }
+    var bulanik by remember { mutableStateOf(ayarlar.gorselBulanik.toFloat()) }
+    var perde by remember { mutableStateOf(ayarlar.gorselPerde.toFloat()) }
+    var koyu by remember { mutableStateOf(ayarlar.etkinTema() == "camkoyu") }
+    var mesaj by remember { mutableStateOf<String?>(null) }
+    val secici = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) {
+            mesaj = "Görsel hazırlanıyor…"
+            Thread {
+                val ok = GorselDeposu.kaydet(ctx, uri)
+                ayarlar.camGorsel = ok
+                acik = ok
+                mesaj = if (ok) null else "Görsel açılamadı."
+                surum++
+            }.start()
+        }
+    }
+    val bmp = remember(surum, acik) {
+        if (acik) runCatching {
+            android.graphics.BitmapFactory.decodeFile(java.io.File(ctx.filesDir, GorselDeposu.DOSYA).absolutePath)?.asImageBitmap()
+        }.getOrNull() else null
+    }
+
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        item { UstCubuk("Cam Tema Görseli", geri = geri) }
+        item {
+            Box(Modifier.fillMaxWidth().height(200.dp).clip(RoundedCornerShape(18.dp))) {
+                if (bmp != null) {
+                    Image(bmp, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().blur((bulanik / 2f).dp))
+                    Box(Modifier.fillMaxSize().background(if (koyu) Color(6, 18, 26, (perde * 2.55f).toInt()) else Color(240, 244, 246, (perde * 2.55f).toInt())))
+                } else {
+                    val t = if (koyu) Tema.CAM_KOYU else Tema.CAM
+                    Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(t.gradUst), Color(t.gradAlt)))))
+                }
+                val t = if (koyu) Tema.CAM_KOYU else Tema.CAM
+                Column(
+                    Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.Bottom),
+                ) {
+                    listOf(10, 9, 7).forEach { n ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)) {
+                            repeat(n) {
+                                Box(Modifier.width(26.dp).height(30.dp).clip(RoundedCornerShape(6.dp)).background(Color(t.tus)).border(1.dp, Color(t.camKenar), RoundedCornerShape(6.dp)))
+                            }
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Box(Modifier.weight(1.6f).height(30.dp).clip(RoundedCornerShape(6.dp)).background(Color(t.ozel)))
+                        Box(Modifier.weight(5f).height(30.dp).clip(RoundedCornerShape(6.dp)).background(Color(t.tus)))
+                        Box(Modifier.weight(1.6f).height(30.dp).clip(RoundedCornerShape(6.dp)).background(Color(t.vurgu)))
+                    }
+                }
+            }
+        }
+        item {
+            SecimSatiri(listOf("acik" to "Açık cam", "koyu" to "Koyu cam"), if (koyu) "koyu" else "acik") {
+                koyu = it == "koyu"
+                ayarlar.tema = if (koyu) "camkoyu" else "cam"
+            }
+        }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Button(
+                    onClick = { secici.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                    modifier = Modifier.weight(1f).height(52.dp), shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Lacivert),
+                ) { Text("Galeriden seç") }
+                Button(
+                    onClick = { GorselDeposu.sil(ctx); ayarlar.camGorsel = false; acik = false; surum++ },
+                    enabled = acik,
+                    modifier = Modifier.weight(1f).height(52.dp), shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Lacivert),
+                ) { Text("Renk geçişine dön") }
+            }
+        }
+        mesaj?.let { m -> item { Text(m, fontSize = 14.sp, color = Color(0xFF5B6470)) } }
+        item {
+            Column {
+                Text("Bulanıklık", fontSize = 15.sp, color = Metin)
+                Slider(value = bulanik, onValueChange = { bulanik = it }, valueRange = 0f..30f,
+                    onValueChangeFinished = { ayarlar.gorselBulanik = bulanik.toInt() }, enabled = acik)
+                Text("Perde koyuluğu", fontSize = 15.sp, color = Metin)
+                Slider(value = perde, onValueChange = { perde = it }, valueRange = 0f..80f,
+                    onValueChangeFinished = { ayarlar.gorselPerde = perde.toInt() }, enabled = acik)
+            }
+        }
+        item {
+            Text(
+                "Görsel yalnızca bu telefonda, uygulamanın kendi klasöründe saklanır. Fotoğraf seçici izin istemez; yalnızca seçtiğiniz görsele erişilir.",
+                fontSize = 13.sp, color = Color(0xFF5B6470),
+            )
+        }
+    }
+}
+
+// ---------------------------------------------------------------- Yedekleme
+
+@Composable
+private fun YedekEkrani(geri: () -> Unit) {
+    val ctx = LocalContext.current
+    var sifre by remember { mutableStateOf("") }
+    var mesaj by remember { mutableStateOf<String?>(null) }
+    val kaydedici = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        if (uri != null) {
+            mesaj = runCatching {
+                if (!Sozluk.hazir) Sozluk.yukle(ctx.applicationContext)
+                val veri = Yedek.olustur(ctx, sifre.ifBlank { null })
+                ctx.contentResolver.openOutputStream(uri)?.use { it.write(veri) }
+                if (sifre.isBlank()) "Yedek kaydedildi (şifresiz)." else "Yedek şifreli olarak kaydedildi. Şifreyi unutmayın; şifre olmadan açılamaz."
+            }.getOrElse { "Yedek kaydedilemedi." }
+        }
+    }
+    val acici = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            mesaj = runCatching {
+                if (!Sozluk.hazir) Sozluk.yukle(ctx.applicationContext)
+                val veri = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: ByteArray(0)
+                Yedek.geriYukle(ctx, veri, sifre.ifBlank { null }) ?: "Yedek geri yüklendi. Klavye bir sonraki açılışta yeni ayarlarla gelir."
+            }.getOrElse { "Dosya okunamadı." }
+        }
+    }
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        item { UstCubuk("Yedekleme", geri = geri) }
+        item {
+            Text(
+                "Ayarlar, kısayollar, kişisel sözlük ve pano geçmişi tek bir dosyaya kaydedilir. Dosyayı yeni telefona kendiniz taşırsınız; bulut kullanılmaz.",
+                fontSize = 14.sp, color = Soluk,
+            )
+        }
+        item {
+            OutlinedTextField(
+                value = sifre, onValueChange = { sifre = it }, singleLine = true,
+                label = { Text("Şifre (isteğe bağlı)") },
+                visualTransformation = PasswordVisualTransformation(),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        item {
+            Text("Şifre verirseniz yedek AES-256 ile şifrelenir. Geri yüklerken aynı şifreyi yazmanız gerekir.", fontSize = 13.sp, color = Color(0xFF5B6470))
+        }
+        item { AnaDugme("Yedek dosyası oluştur") { kaydedici.launch("KB-yedek.kbyedek") } }
+        item {
+            Button(
+                onClick = { acici.launch(arrayOf("*/*")) },
+                modifier = Modifier.fillMaxWidth().height(54.dp), shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Lacivert),
+            ) { Text("Yedekten geri yükle", fontSize = 17.sp, fontWeight = FontWeight.SemiBold) }
+        }
+        mesaj?.let { m ->
+            item {
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color(0xFFE3EDF2)).padding(16.dp)) {
+                    Text(m, fontSize = 14.sp, color = Color(0xFF0E2B3A))
+                }
+            }
+        }
+        item {
+            Text(
+                "Not: Cam tema görseli yedeğe dahil değildir; yeni telefonda yeniden seçebilirsiniz. Geri yükleme mevcut ayarların yerine geçer.",
+                fontSize = 13.sp, color = Color(0xFF5B6470),
+            )
+        }
     }
 }

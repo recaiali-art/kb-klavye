@@ -78,6 +78,9 @@ object PanoDeposu {
         kaydet(ctx)
     }
 
+    @Synchronized
+    fun yenidenOku() { kayitlar.clear(); yuklendi = false }
+
     /** Sabitlenmeyenleri temizler. */
     @Synchronized
     fun temizle(ctx: Context) {
@@ -139,4 +142,33 @@ object KisayolDeposu {
         harita.remove(kisa)
         kaydet(ctx)
     }
+
+    @Synchronized
+    fun yenidenOku() { harita.clear(); yuklendi = false }
+}
+
+/** Cam tema için seçilen görsel: küçültülüp uygulamanın kendi klasörüne kopyalanır. */
+object GorselDeposu {
+    const val DOSYA = "cam_gorsel.jpg"
+
+    fun kaydet(ctx: Context, uri: android.net.Uri): Boolean = runCatching {
+        val cr = ctx.contentResolver
+        val sinir = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        cr.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, sinir) }
+        var ornek = 1
+        while (maxOf(sinir.outWidth, sinir.outHeight) / ornek > 2160) ornek *= 2
+        val bmp = cr.openInputStream(uri)?.use {
+            android.graphics.BitmapFactory.decodeStream(it, null, android.graphics.BitmapFactory.Options().apply { inSampleSize = ornek })
+        } ?: return false
+        val olcek = minOf(1f, 1080f / maxOf(bmp.width, bmp.height))
+        val son = if (olcek < 1f) android.graphics.Bitmap.createScaledBitmap(bmp, (bmp.width * olcek).toInt(), (bmp.height * olcek).toInt(), true) else bmp
+        File(ctx.applicationContext.filesDir, DOSYA).outputStream().use { son.compress(android.graphics.Bitmap.CompressFormat.JPEG, 88, it) }
+        true
+    }.getOrDefault(false)
+
+    fun sil(ctx: Context) {
+        File(ctx.applicationContext.filesDir, DOSYA).delete()
+    }
+
+    fun var_mi(ctx: Context) = File(ctx.applicationContext.filesDir, DOSYA).exists()
 }

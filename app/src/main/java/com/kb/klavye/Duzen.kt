@@ -2,7 +2,7 @@ package com.kb.klavye
 
 enum class Sayfa { HARF, SEMBOL1, SEMBOL2, SAYI, TELEFON, TARIH }
 
-enum class TusTuru { HARF, SHIFT, SIL, ENTER, BOSLUK, SAYFA, EMOJI }
+enum class TusTuru { HARF, SHIFT, SIL, ENTER, BOSLUK, SAYFA, EMOJI, ARALIK }
 
 enum class Shift { KUCUK, TEK, KILIT }
 
@@ -63,8 +63,8 @@ object Duzen {
 
     private val noktaSecenekleri = listOf("!", "?", ",", ";", ":", "'", "\"", "-", "…")
 
-    fun satirlar(sayfa: Sayfa, rakamSatiri: Boolean): List<List<Tus>> = when (sayfa) {
-        Sayfa.HARF -> harfSayfasi(rakamSatiri)
+    fun satirlar(sayfa: Sayfa, rakamSatiri: Boolean, bolunmus: Boolean = false): List<List<Tus>> = when (sayfa) {
+        Sayfa.HARF -> if (bolunmus) bol(harfSayfasi(rakamSatiri)) else harfSayfasi(rakamSatiri)
         Sayfa.SEMBOL1 -> sembol1()
         Sayfa.SEMBOL2 -> sembol2()
         Sayfa.SAYI -> sayiSayfasi(tarih = false)
@@ -136,6 +136,19 @@ object Duzen {
         listOf(rakam("7", "PQRS"), rakam("8", "TUV"), rakam("9", "WXYZ"), Tus("", TusTuru.SIL, agirlik = 0.8f)),
         listOf(Tus("*", buyukYazi = true), rakam("0", "+"), Tus("#", buyukYazi = true), Tus("", TusTuru.ENTER, agirlik = 0.8f)),
     )
+
+    /** Bölünmüş mod: her satırın ortasına boşluk koyar; boşluk tuşu iki yarıda da bulunur. */
+    private fun bol(satirlar: List<List<Tus>>): List<List<Tus>> = satirlar.map { satir ->
+        val aralik = Tus("", TusTuru.ARALIK, agirlik = 2.2f)
+        val bosluk = satir.indexOfFirst { it.tur == TusTuru.BOSLUK }
+        if (bosluk >= 0) {
+            val yarim = satir[bosluk].copy(etiket = "", agirlik = 2.4f)
+            satir.subList(0, bosluk) + listOf(yarim, aralik, yarim) + satir.subList(bosluk + 1, satir.size)
+        } else {
+            val orta = (satir.size + 1) / 2
+            satir.subList(0, orta) + listOf(aralik) + satir.subList(orta, satir.size)
+        }
+    }
 
     fun sayisalMi(s: Sayfa) = s == Sayfa.SAYI || s == Sayfa.TELEFON || s == Sayfa.TARIH
 }

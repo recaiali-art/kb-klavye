@@ -187,4 +187,25 @@ class Simgeler(private val d: Float) {
         c.drawCircle(X(11f), Y(11f), 6f * s, cizgi)
         cizgiCek(c, 16f, 16f, 20f, 20f)
     }
+
+    fun tamEkran(c: Canvas, x: Float, y: Float, boyut: Float, renk: Int) {
+        hazirla(x, y, boyut, renk)
+        c.drawPath(cokgen(4f, 9f, 4f, 4f, 9f, 4f, kapali = false), cizgi)
+        c.drawPath(cokgen(15f, 4f, 20f, 4f, 20f, 9f, kapali = false), cizgi)
+        c.drawPath(cokgen(4f, 15f, 4f, 20f, 9f, 20f, kapali = false), cizgi)
+        c.drawPath(cokgen(15f, 20f, 20f, 20f, 20f, 15f, kapali = false), cizgi)
+    }
+
+    fun ok(c: Canvas, x: Float, y: Float, boyut: Float, renk: Int, sola: Boolean) {
+        hazirla(x, y, boyut, renk, 2.4f)
+        if (sola) c.drawPath(cokgen(15f, 6f, 9f, 12f, 15f, 18f, kapali = false), cizgi)
+        else c.drawPath(cokgen(9f, 6f, 15f, 12f, 9f, 18f, kapali = false), cizgi)
+    }
+
+    fun klavyeModu(c: Canvas, x: Float, y: Float, boyut: Float, renk: Int) {
+        hazirla(x, y, boyut, renk)
+        c.drawRoundRect(X(3f), Y(6f), X(21f), Y(18f), 2f * s, 2f * s, cizgi)
+        cizgiCek(c, 7f, 10f, 9f, 10f); cizgiCek(c, 11f, 10f, 13f, 10f); cizgiCek(c, 15f, 10f, 17f, 10f)
+        cizgiCek(c, 8f, 14f, 16f, 14f)
+    }
 }

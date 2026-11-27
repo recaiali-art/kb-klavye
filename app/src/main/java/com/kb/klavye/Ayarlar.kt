@@ -110,6 +110,62 @@ class Ayarlar(context: Context) {
         get() = p.getString("emoji_ton", "") ?: ""
         set(v) = p.edit().putString("emoji_ton", v).apply()
 
+    /** "tam" | "tekel" | "yuzen" | "bolunmus" */
+    var mod: String
+        get() = p.getString("mod", "tam") ?: "tam"
+        set(v) = p.edit().putString("mod", v).apply()
+
+    var tekelSag: Boolean
+        get() = p.getBoolean("tekel_sag", true)
+        set(v) = p.edit().putBoolean("tekel_sag", v).apply()
+
+    /** Tuş yüksekliği çarpanı (0.75–1.4). */
+    var olcek: Float
+        get() = p.getFloat("olcek", 1f)
+        set(v) = p.edit().putFloat("olcek", v).apply()
+
+    /** Klavyenin altındaki ek boşluk (dp). */
+    var altBosluk: Float
+        get() = p.getFloat("alt_bosluk", 0f)
+        set(v) = p.edit().putFloat("alt_bosluk", v).apply()
+
+    /** Yüzen klavyenin konumu, ekran oranı olarak (-1: varsayılan). */
+    var yuzenX: Float
+        get() = p.getFloat("yuzen_x", -1f)
+        set(v) = p.edit().putFloat("yuzen_x", v).apply()
+    var yuzenY: Float
+        get() = p.getFloat("yuzen_y", -1f)
+        set(v) = p.edit().putFloat("yuzen_y", v).apply()
+
+    /** Cam temada galeriden seçilen görsel kullanılsın mı? */
+    var camGorsel: Boolean
+        get() = p.getBoolean("cam_gorsel", false)
+        set(v) = p.edit().putBoolean("cam_gorsel", v).apply()
+    var gorselBulanik: Int
+        get() = p.getInt("gorsel_bulanik", 12)
+        set(v) = p.edit().putInt("gorsel_bulanik", v).apply()
+    var gorselPerde: Int
+        get() = p.getInt("gorsel_perde", 30)
+        set(v) = p.edit().putInt("gorsel_perde", v).apply()
+
+    /** Yedekleme için tüm ayarlar. */
+    fun hepsi(): Map<String, *> = p.all
+
+    fun geriYukle(degerler: Map<String, Any?>) {
+        val e = p.edit().clear()
+        for ((k, v) in degerler) {
+            when (v) {
+                is Boolean -> e.putBoolean(k, v)
+                is Int -> e.putInt(k, v)
+                is Long -> e.putLong(k, v)
+                is Float -> e.putFloat(k, v)
+                is Double -> e.putFloat(k, v.toFloat())
+                is String -> e.putString(k, v)
+            }
+        }
+        e.apply()
+    }
+
     val uzunBasmaMs: Long
         get() = when (uzunBasma) {
             "kisa" -> 250L

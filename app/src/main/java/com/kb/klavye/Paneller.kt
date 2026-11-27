@@ -109,8 +109,8 @@ class PanoPaneli(v: KlavyeView) : Panel(v) {
 
     override fun ciz(c: Canvas) {
         kutular.clear()
-        val w = v.width.toFloat()
-        val h = v.height.toFloat()
+        val w = v.alanG
+        val h = v.alanY
         val t = tema
         // Üst çubuk
         abcDugmesi(c, RectF(8f * d, 7f * d, 72f * d, 43f * d))
@@ -231,8 +231,8 @@ class EmojiPaneli(v: KlavyeView) : Panel(v) {
 
     override fun ciz(c: Canvas) {
         kutular.clear()
-        val w = v.width.toFloat()
-        val h = v.height.toFloat()
+        val w = v.alanG
+        val h = v.alanY
         val t = tema
         // Arama kutusu
         val ara = RectF(8f * d, 6f * d, w - 8f * d, 40f * d)
@@ -356,7 +356,7 @@ class EmojiPaneli(v: KlavyeView) : Panel(v) {
         val k = kutular.firstOrNull { it.first.contains(x, y) }
         val r = k?.first
         val izgaraUst = ustYuk + 20f * d
-        if (r != null && y > izgaraUst && y < v.height - altYuk) {
+        if (r != null && y > izgaraUst && y < v.alanY - altYuk) {
             val i = izgaraIndeksi(x, y)
             val liste = gorunenler()
             if (i in liste.indices) {
@@ -374,7 +374,7 @@ class EmojiPaneli(v: KlavyeView) : Panel(v) {
     }
 
     private fun izgaraIndeksi(x: Float, y: Float): Int {
-        val hucreG = (v.width - 8f * d) / 8
+        val hucreG = (v.alanG - 8f * d) / 8
         val sat = ((y - (ustYuk + 20f * d) + kaydirma) / (44f * d)).toInt()
         val sut = ((x - 4f * d) / hucreG).toInt().coerceIn(0, 7)
         return sat * 8 + sut
@@ -387,7 +387,7 @@ class EmojiPaneli(v: KlavyeView) : Panel(v) {
         balonSecili = 0
         val g = balon.size * 42f * d + 10f * d
         var l = r.centerX() - 26f * d
-        l = min(max(4f * d, l), v.width - g - 4f * d)
+        l = min(max(4f * d, l), v.alanG - g - 4f * d)
         val ust = max(0f, r.top - 56f * d)
         balonRect.set(l, ust, l + g, ust + 52f * d)
         v.invalidate()
