@@ -59,6 +59,57 @@ class Ayarlar(context: Context) {
         get() = p.getString("sembol_gecmisi", "") ?: ""
         set(v) = p.edit().putString("sembol_gecmisi", v).apply()
 
+    var panoGecmisi: Boolean
+        get() = p.getBoolean("pano", true)
+        set(v) = p.edit().putBoolean("pano", v).apply()
+
+    /** Şifre/banka uygulamalarının "hassas" işaretlediği metinleri kaydetme. */
+    var hassasKaydetme: Boolean
+        get() = p.getBoolean("pano_hassas", true)
+        set(v) = p.edit().putBoolean("pano_hassas", v).apply()
+
+    /** "15d" | "1s" | "1g" | "yok" */
+    var panoSure: String
+        get() = p.getString("pano_sure", "1s") ?: "1s"
+        set(v) = p.edit().putString("pano_sure", v).apply()
+
+    val panoSureMs: Long?
+        get() = when (panoSure) {
+            "15d" -> 15 * 60_000L
+            "1g" -> 24 * 3_600_000L
+            "yok" -> null
+            else -> 3_600_000L
+        }
+
+    val panoSureMetni: String
+        get() = when (panoSure) {
+            "15d" -> "15 dakika"
+            "1g" -> "1 gün"
+            "yok" -> ""
+            else -> "1 saat"
+        }
+
+    var imlecKaydirma: Boolean
+        get() = p.getBoolean("imlec", true)
+        set(v) = p.edit().putBoolean("imlec", v).apply()
+
+    var kaydirarakSil: Boolean
+        get() = p.getBoolean("kaydir_sil", true)
+        set(v) = p.edit().putBoolean("kaydir_sil", v).apply()
+
+    var gizliMod: Boolean
+        get() = p.getBoolean("gizli", false)
+        set(v) = p.edit().putBoolean("gizli", v).apply()
+
+    var sonEmojiler: String
+        get() = p.getString("son_emoji", "") ?: ""
+        set(v) = p.edit().putString("son_emoji", v).apply()
+
+    /** "taban=tonlu" çiftleri, \u0001 ile ayrılmış. */
+    var emojiTonlari: String
+        get() = p.getString("emoji_ton", "") ?: ""
+        set(v) = p.edit().putString("emoji_ton", v).apply()
+
     val uzunBasmaMs: Long
         get() = when (uzunBasma) {
             "kisa" -> 250L

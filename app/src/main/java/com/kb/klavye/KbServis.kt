@@ -1,8 +1,12 @@
 package com.kb.klavye
 
+import android.content.ClipDescription
+import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.inputmethodservice.InputMethodService
 import android.media.AudioManager
+import android.os.Build
 import android.text.InputType
 import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
@@ -11,7 +15,7 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 
 /**
- * K&B klavye servisi. İnternet izni yoktur; yazılanlar yalnızca bu telefonda işlenir.
+ * K&B klavye servisi. İnternet izni yoktur; yazılanlar, pano ve sözlük yalnızca bu telefonda işlenir.
  */
 class KbServis : InputMethodService(), KlavyeView.Dinleyici {
 
@@ -19,33 +23,57 @@ class KbServis : InputMethodService(), KlavyeView.Dinleyici {
     private var gorunum: KlavyeView? = null
 
     private var sifreAlani = false
+    private var adresAlani = false
     private var oneriAcik = true
     private var duzeltmeAcik = true
     private var otoBuyuk = true
     private var anaSayfa = Sayfa.HARF
-    private var adresAlani = false
+    /** Uygulama gizli öğrenme istedi (ör. tarayıcının gizli sekmesi) ya da kullanıcı gizli modu açtı. */
+    private var gizli = false
+    private var alanGizli = false
 
-    /** Öneri seçildikten sonra eklenen boşluk; noktalama gelirse silinir. */
     private var otoBosluk = false
     private var sonShiftZamani = 0L
 
     private data class Duzeltme(val orijinal: String, val duzeltilmis: String, val ayirac: String)
     private var sonDuzeltme: Duzeltme? = null
-    private val duzeltme_yapma = HashSet<String>()
+    private val duzeltmeYapma = HashSet<String>()
 
     private val sembolGecmisi = ArrayDeque<String>()
+
+    // Paneller
+    private var panoPaneli: PanoPaneli? = null
+    private var emojiPaneli: EmojiPaneli? = null
+    private var hassasUyari = false
+    private var aramaMetni: String? = null
+
+    private var pano: ClipboardManager? = null
+    private val panoDinleyici = ClipboardManager.OnPrimaryClipChangedListener { panoDegisti() }
 
     override fun onCreate() {
         super.onCreate()
         ayarlar = Ayarlar(this)
-        Thread { Sozluk.yukle(applicationContext) }.start()
+        Thread {
+            Sozluk.yukle(applicationContext)
+            Emojiler.yukle(applicationContext)
+            KisayolDeposu.yukle(applicationContext)
+        }.start()
         ayarlar.sembolGecmisi.split('\u0001').filter { it.isNotEmpty() }.take(8).forEach { sembolGecmisi.addLast(it) }
+        pano = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        pano?.addPrimaryClipChangedListener(panoDinleyici)
+    }
+
+    override fun onDestroy() {
+        pano?.removePrimaryClipChangedListener(panoDinleyici)
+        super.onDestroy()
     }
 
     override fun onCreateInputView(): View {
         val v = KlavyeView(this)
         v.dinleyici = this
         gorunum = v
+        panoPaneli = PanoPaneli(v)
+        emojiPaneli = EmojiPaneli(v)
         return v
     }
 
@@ -63,12 +91,12 @@ class KbServis : InputMethodService(), KlavyeView.Dinleyici {
                 varyasyon == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD ||
                 varyasyon == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD)) ||
             (sinif == InputType.TYPE_CLASS_NUMBER && varyasyon == InputType.TYPE_NUMBER_VARIATION_PASSWORD)
-        val adresVeyaEposta = sinif == InputType.TYPE_CLASS_TEXT && (
+        adresAlani = sinif == InputType.TYPE_CLASS_TEXT && (
             varyasyon == InputType.TYPE_TEXT_VARIATION_URI ||
                 varyasyon == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS ||
                 varyasyon == InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS)
-        adresAlani = adresVeyaEposta
         val otoTamamlamaKapali = (info.inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS) != 0
+        alanGizli = (info.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0
 
         anaSayfa = when (sinif) {
             InputType.TYPE_CLASS_NUMBER -> Sayfa.SAYI
@@ -77,25 +105,31 @@ class KbServis : InputMethodService(), KlavyeView.Dinleyici {
             else -> Sayfa.HARF
         }
         oneriAcik = ayarlar.kelimeOnerisi && !sifreAlani && anaSayfa == Sayfa.HARF
-        duzeltmeAcik = ayarlar.otoDuzeltme && oneriAcik && !adresVeyaEposta && !otoTamamlamaKapali
+        duzeltmeAcik = ayarlar.otoDuzeltme && oneriAcik && !adresAlani && !otoTamamlamaKapali
         otoBuyuk = ayarlar.otoBuyukHarf && !sifreAlani
+        gizli = ayarlar.gizliMod || alanGizli
 
         v.tema = Tema.bul(ayarlar.etkinTema())
         v.ipuclari = ayarlar.ipuclari
         v.uzunBasmaMs = ayarlar.uzunBasmaMs
+        v.imlecAcik = ayarlar.imlecKaydirma
+        v.kaydirSilAcik = ayarlar.kaydirarakSil
+        v.gizli = gizli
+        v.aracAcik = false
+        v.panel = null
+        aramaMetni = null
+        v.aramaGoster(null, emptyList())
         v.shift = Shift.KUCUK
-        v.ayarla(anaSayfa, ayarlar.rakamSatiri, seritGerekli(anaSayfa))
+        v.ayarla(anaSayfa, ayarlar.rakamSatiri, !Duzen.sayisalMi(anaSayfa))
         sonDuzeltme = null
         otoBosluk = false
         buyukHarfGuncelle()
         onerileriGuncelle()
     }
 
-    private fun seritGerekli(s: Sayfa): Boolean =
-        !Duzen.sayisalMi(s) && (oneriAcik || (s != Sayfa.HARF && ayarlar.sonSemboller))
-
     override fun onFinishInputView(finishingInput: Boolean) {
         super.onFinishInputView(finishingInput)
+        gorunum?.panel = null
         Thread { Sozluk.kaydet(applicationContext) }.start()
     }
 
@@ -104,13 +138,9 @@ class KbServis : InputMethodService(), KlavyeView.Dinleyici {
         candidatesStart: Int, candidatesEnd: Int,
     ) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
-        // İmleç kullanıcı tarafından taşındıysa geri alma artık geçerli değil.
         val d = sonDuzeltme
-        if (d != null) {
-            val once = currentInputConnection?.getTextBeforeCursor(64, 0)?.toString() ?: ""
-            if (!once.endsWith(d.duzeltilmis + d.ayirac)) sonDuzeltme = null
-        }
-        if (newSelStart != newSelEnd) return
+        if (d != null && !onceki().endsWith(d.duzeltilmis + d.ayirac)) sonDuzeltme = null
+        if (newSelStart != newSelEnd || aramaMetni != null) return
         buyukHarfGuncelle()
         onerileriGuncelle()
     }
@@ -122,9 +152,13 @@ class KbServis : InputMethodService(), KlavyeView.Dinleyici {
     private fun mevcutKelime(): String {
         val s = onceki(48)
         var i = s.length
-        while (i > 0 && (s[i - 1].isLetter() || s[i - 1] == '\'')) i--
-        return s.substring(i)
+        while (i > 0 && (s[i - 1].isLetterOrDigit() || s[i - 1] == '\'')) i--
+        val k = s.substring(i)
+        // Yalnızca harften oluşan kelimeler öneri/düzeltme alır; kısayollar rakam içerebilir.
+        return k
     }
+
+    private fun harfKelime(k: String) = k.isNotEmpty() && k.all { it.isLetter() || it == '\'' }
 
     private fun buyukHarfGuncelle() {
         val v = gorunum ?: return
@@ -140,6 +174,9 @@ class KbServis : InputMethodService(), KlavyeView.Dinleyici {
         v.shift = if (mod != 0) Shift.TEK else Shift.KUCUK
     }
 
+    private fun kisayolBul(k: String): String? =
+        if (k.isEmpty() || sifreAlani || anaSayfa != Sayfa.HARF) null else KisayolDeposu.bul(this, k)
+
     private fun onerileriGuncelle() {
         val v = gorunum ?: return
         if (v.sayfa == Sayfa.SEMBOL1 || v.sayfa == Sayfa.SEMBOL2) {
@@ -147,20 +184,23 @@ class KbServis : InputMethodService(), KlavyeView.Dinleyici {
             v.sonSembolleriGoster(if (ayarlar.sonSemboller) sembolGecmisi.toList() else emptyList())
             return
         }
-        if (!oneriAcik) {
-            v.onerileriGoster(emptyList()); return
-        }
         val d = sonDuzeltme
-        if (d != null && onceki().endsWith(d.duzeltilmis + d.ayirac)) {
+        if (oneriAcik && d != null && onceki().endsWith(d.duzeltilmis + d.ayirac)) {
             v.geriAlGoster(d.orijinal, d.duzeltilmis)
             return
         }
         val k = mevcutKelime()
-        if (k.isEmpty()) {
+        val kisa = kisayolBul(k)
+        if (kisa != null) {
+            v.onerileriGoster(emptyList())
+            v.kisayolGoster(kisa)
+            return
+        }
+        if (!oneriAcik || !harfKelime(k)) {
             v.onerileriGoster(emptyList()); return
         }
         val tamam = Sozluk.tamamla(k, 4)
-        val duz = if (duzeltmeAcik && !duzeltme_yapma.contains(k.lowercase(Sozluk.TR))) Sozluk.duzelt(k) else null
+        val duz = if (duzeltmeAcik && !duzeltmeYapma.contains(k.lowercase(Sozluk.TR))) Sozluk.duzelt(k) else null
         val liste = ArrayList<Oneri>()
         if (duz != null) {
             liste += Oneri(k, tirnakli = true)
@@ -168,10 +208,8 @@ class KbServis : InputMethodService(), KlavyeView.Dinleyici {
             tamam.firstOrNull { it != duz && it != k }?.let { liste += Oneri(it) }
         } else {
             val digerleri = tamam.filter { it != k }
-            val bilinen = Sozluk.bilinen(k)
             when {
-                bilinen -> {
-                    // Yazılan kelime doğru: ortada o, yanlarda tamamlamalar.
+                Sozluk.bilinen(k) -> {
                     digerleri.getOrNull(0)?.let { liste += Oneri(it) }
                     liste += Oneri(k, kalin = true)
                     digerleri.getOrNull(1)?.let { liste += Oneri(it) }
@@ -187,8 +225,21 @@ class KbServis : InputMethodService(), KlavyeView.Dinleyici {
         v.onerileriGoster(liste)
     }
 
-    // ------------------------------------------------------------ Dinleyici
+    private fun ogren(k: String, hemen: Boolean = false) {
+        if (!gizli && !sifreAlani) Sozluk.ogren(k, hemen)
+    }
+
+    // ------------------------------------------------------------ Yazma
     override fun metin(s: String, sembolSayfasindan: Boolean) {
+        // Emoji araması açıksa harfler arama kutusuna gider.
+        val ara = aramaMetni
+        if (ara != null) {
+            when {
+                s == " " -> aramaGuncelle("$ara ")
+                s.length == 1 && s[0].isLetterOrDigit() -> aramaGuncelle(ara + s.lowercase(Sozluk.TR))
+            }
+            return
+        }
         val ic = currentInputConnection ?: return
         val v = gorunum ?: return
         val kelimeKarakteri = s.length == 1 && (s[0].isLetterOrDigit() || s[0] == '\'')
@@ -205,11 +256,10 @@ class KbServis : InputMethodService(), KlavyeView.Dinleyici {
         onerileriGuncelle()
     }
 
-    /** Boşluk ya da noktalama: önce kelimeyi gerekirse düzelt, sonra ayıracı yaz. */
+    /** Boşluk ya da noktalama: önce kısayolu aç / kelimeyi gerekirse düzelt, sonra ayıracı yaz. */
     private fun ayiracGir(s: String) {
         val ic = currentInputConnection ?: return
         val noktalama = s.length == 1 && s[0] in ".,!?;:"
-        // Otomatik eklenen boşluktan sonra basılan boşluk çift boşluk yapmasın.
         if (otoBosluk && s == " ") {
             otoBosluk = false
             return
@@ -223,19 +273,30 @@ class KbServis : InputMethodService(), KlavyeView.Dinleyici {
         }
         otoBosluk = false
         val k = mevcutKelime()
-        if (k.isNotEmpty() && (s == " " || noktalama)) {
-            val duz = if (duzeltmeAcik && !duzeltme_yapma.contains(k.lowercase(Sozluk.TR))) Sozluk.duzelt(k) else null
-            if (duz != null && duz != k) {
+        if (s == " ") {
+            val kisa = kisayolBul(k)
+            if (kisa != null) {
                 ic.beginBatchEdit()
                 ic.deleteSurroundingText(k.length, 0)
+                ic.commitText("$kisa ", 1)
+                ic.endBatchEdit()
+                sonDuzeltme = null
+                return
+            }
+        }
+        if (harfKelime(k) && (s == " " || noktalama)) {
+            val duz = if (duzeltmeAcik && !duzeltmeYapma.contains(k.lowercase(Sozluk.TR))) Sozluk.duzelt(k) else null
+            if (duz != null && duz != k) {
                 val ek = if (virgulBoslugu(s)) ", " else s
+                ic.beginBatchEdit()
+                ic.deleteSurroundingText(k.length, 0)
                 ic.commitText(duz + ek, 1)
                 ic.endBatchEdit()
                 sonDuzeltme = Duzeltme(k, duz, ek)
                 otoBosluk = ek == ", "
                 return
             }
-            if (!sifreAlani) Sozluk.ogren(k)
+            ogren(k)
         }
         sonDuzeltme = null
         if (virgulBoslugu(s)) {
@@ -266,10 +327,11 @@ class KbServis : InputMethodService(), KlavyeView.Dinleyici {
                 sonShiftZamani = simdi
             }
             TusTuru.BOSLUK -> metin(" ", false)
-            TusTuru.ENTER -> enter()
+            TusTuru.ENTER -> if (aramaMetni != null) aramaKapat() else enter()
+            TusTuru.EMOJI -> emojiAc()
             TusTuru.SAYFA -> {
-                val hedef = if (tus.hedef == Sayfa.HARF) anaSayfaHarfMi() else tus.hedef
-                v.ayarla(hedef, ayarlar.rakamSatiri, seritGerekli(hedef))
+                val hedef = if (tus.hedef == Sayfa.HARF && Duzen.sayisalMi(anaSayfa)) anaSayfa else tus.hedef
+                v.ayarla(hedef, ayarlar.rakamSatiri, !Duzen.sayisalMi(hedef))
                 if (hedef == Sayfa.HARF) buyukHarfGuncelle()
                 onerileriGuncelle()
             }
@@ -277,14 +339,11 @@ class KbServis : InputMethodService(), KlavyeView.Dinleyici {
         }
     }
 
-    private fun anaSayfaHarfMi(): Sayfa = if (Duzen.sayisalMi(anaSayfa)) anaSayfa else Sayfa.HARF
-
     private fun enter() {
         val ic = currentInputConnection ?: return
         val bilgi = currentInputEditorInfo
-        // Enter'dan önce kelimeyi tamamla (düzeltme yapılmaz, sadece öğrenilir)
         val k = mevcutKelime()
-        if (k.isNotEmpty() && !sifreAlani) Sozluk.ogren(k)
+        if (harfKelime(k)) ogren(k)
         otoBosluk = false
         sonDuzeltme = null
         val eylem = (bilgi?.imeOptions ?: 0) and EditorInfo.IME_MASK_ACTION
@@ -300,28 +359,58 @@ class KbServis : InputMethodService(), KlavyeView.Dinleyici {
     }
 
     override fun silBasildi() {
+        val ara = aramaMetni
+        if (ara != null) {
+            if (ara.isNotEmpty()) aramaGuncelle(ara.dropLast(1))
+            return
+        }
         val ic = currentInputConnection ?: return
         val d = sonDuzeltme
         if (d != null && onceki().endsWith(d.duzeltilmis + d.ayirac)) {
-            // Otomatik düzeltmeyi geri al: yazılan hâli geri getir ve bir daha düzeltme.
             ic.beginBatchEdit()
             ic.deleteSurroundingText(d.duzeltilmis.length + d.ayirac.length, 0)
             ic.commitText(d.orijinal, 1)
             ic.endBatchEdit()
-            duzeltme_yapma.add(d.orijinal.lowercase(Sozluk.TR))
-            Sozluk.ogren(d.orijinal, hemen = true)
+            duzeltmeYapma.add(d.orijinal.lowercase(Sozluk.TR))
+            ogren(d.orijinal, hemen = true)
             sonDuzeltme = null
         } else {
             val secili = ic.getSelectedText(0)
-            if (secili != null && secili.isNotEmpty()) {
-                ic.commitText("", 1)
+            if (secili != null && secili.isNotEmpty()) ic.commitText("", 1)
+            else sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
+        }
+        otoBosluk = false
+        if (gorunum?.panel == null) {
+            buyukHarfGuncelle()
+            onerileriGuncelle()
+        }
+    }
+
+    override fun kelimeSil(adet: Int) {
+        val ic = currentInputConnection ?: return
+        val s = onceki(400)
+        var i = s.length
+        repeat(adet) {
+            while (i > 0 && s[i - 1].isWhitespace()) i--
+            if (i > 0 && !s[i - 1].isLetterOrDigit()) {
+                while (i > 0 && !s[i - 1].isLetterOrDigit() && !s[i - 1].isWhitespace()) i--
             } else {
-                sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
+                while (i > 0 && s[i - 1].isLetterOrDigit()) i--
             }
         }
+        val n = s.length - i
+        if (n > 0) ic.deleteSurroundingText(n, 0)
+        sonDuzeltme = null
         otoBosluk = false
         buyukHarfGuncelle()
         onerileriGuncelle()
+    }
+
+    override fun imlecKaydir(adim: Int) {
+        val kod = if (adim > 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
+        repeat(kotlin.math.abs(adim)) { sendDownUpKeyEvents(kod) }
+        sonDuzeltme = null
+        otoBosluk = false
     }
 
     override fun oneriSecildi(oneri: Oneri) {
@@ -332,14 +421,27 @@ class KbServis : InputMethodService(), KlavyeView.Dinleyici {
         ic.commitText(oneri.metin + " ", 1)
         ic.endBatchEdit()
         if (oneri.tirnakli) {
-            duzeltme_yapma.add(oneri.metin.lowercase(Sozluk.TR))
-            Sozluk.ogren(oneri.metin, hemen = true)
+            duzeltmeYapma.add(oneri.metin.lowercase(Sozluk.TR))
+            ogren(oneri.metin, hemen = true)
         } else {
-            Sozluk.ogren(oneri.metin)
+            ogren(oneri.metin)
         }
         otoBosluk = true
         sonDuzeltme = null
         gorunum?.let { if (it.shift == Shift.TEK) it.shift = Shift.KUCUK }
+        buyukHarfGuncelle()
+        onerileriGuncelle()
+    }
+
+    override fun kisayolSecildi() {
+        val ic = currentInputConnection ?: return
+        val k = mevcutKelime()
+        val kisa = kisayolBul(k) ?: return
+        ic.beginBatchEdit()
+        ic.deleteSurroundingText(k.length, 0)
+        ic.commitText("$kisa ", 1)
+        ic.endBatchEdit()
+        otoBosluk = true
         buyukHarfGuncelle()
         onerileriGuncelle()
     }
@@ -360,10 +462,7 @@ class KbServis : InputMethodService(), KlavyeView.Dinleyici {
         val v = gorunum ?: return
         if (ayarlar.titresim) {
             @Suppress("DEPRECATION")
-            v.performHapticFeedback(
-                HapticFeedbackConstants.KEYBOARD_TAP,
-                HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING,
-            )
+            v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING)
         }
         if (ayarlar.tusSesi) {
             val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
@@ -378,10 +477,163 @@ class KbServis : InputMethodService(), KlavyeView.Dinleyici {
     }
 
     private fun sembolKaydet(s: String) {
-        if (!ayarlar.sonSemboller) return
+        if (!ayarlar.sonSemboller || gizli) return
         sembolGecmisi.remove(s)
         sembolGecmisi.addFirst(s)
         while (sembolGecmisi.size > 8) sembolGecmisi.removeLast()
         ayarlar.sembolGecmisi = sembolGecmisi.joinToString("\u0001")
+    }
+
+    // ------------------------------------------------------------ Araç çubuğu
+    override fun aracSecildi(kimlik: String) {
+        val v = gorunum ?: return
+        when (kimlik) {
+            "ac" -> v.aracAcik = true
+            "kapat" -> v.aracAcik = false
+            "pano" -> { v.aracAcik = false; panoAc() }
+            "gizli" -> {
+                ayarlar.gizliMod = !ayarlar.gizliMod
+                gizli = ayarlar.gizliMod || alanGizli
+                v.gizli = gizli
+                v.aracAcik = false
+                onerileriGuncelle()
+            }
+            "tema" -> {
+                val liste = Tema.HEPSI
+                val simdiki = liste.indexOfFirst { it.kimlik == v.tema.kimlik }
+                val yeni = liste[(simdiki + 1) % liste.size]
+                ayarlar.tema = yeni.kimlik
+                v.tema = yeni
+            }
+            "kisayol" -> { v.aracAcik = false; uygulamayiAc("kisayollar") }
+            "ayarlar" -> { v.aracAcik = false; uygulamayiAc(null) }
+        }
+    }
+
+    private fun uygulamayiAc(ekran: String?) {
+        val i = Intent(this, MainActivity::class.java)
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        if (ekran != null) i.putExtra("ekran", ekran)
+        startActivity(i)
+    }
+
+    // ------------------------------------------------------------ Pano
+    private fun panoDegisti() {
+        if (!ayarlar.panoGecmisi || gizli) return
+        val klip = runCatching { pano?.primaryClip }.getOrNull() ?: return
+        val aciklama = klip.description
+        val hassas = Build.VERSION.SDK_INT >= 24 &&
+            (aciklama?.extras?.getBoolean(if (Build.VERSION.SDK_INT >= 33) ClipDescription.EXTRA_IS_SENSITIVE else "android.content.extra.IS_SENSITIVE") == true)
+        if (hassas && ayarlar.hassasKaydetme) {
+            hassasUyari = true
+            panoPaneliGuncelle()
+            return
+        }
+        if (klip.itemCount == 0) return
+        val metin = klip.getItemAt(0).coerceToText(this)?.toString() ?: return
+        if (metin.isBlank() || metin.length > 5000) return
+        PanoDeposu.ekle(this, metin)
+        panoPaneliGuncelle()
+    }
+
+    private fun panoPaneliGuncelle() {
+        val p = panoPaneli ?: return
+        p.kayitlar = PanoDeposu.liste(this, ayarlar.panoSureMs)
+        p.hassasUyari = hassasUyari
+        p.sureMetni = ayarlar.panoSureMetni
+        gorunum?.invalidate()
+    }
+
+    private fun panoAc() {
+        val v = gorunum ?: return
+        panoPaneliGuncelle()
+        v.panel = panoPaneli
+    }
+
+    override fun panelKapat() {
+        val v = gorunum ?: return
+        v.panel = null
+        hassasUyari = false
+        buyukHarfGuncelle()
+        onerileriGuncelle()
+    }
+
+    override fun panoYapistir(metin: String) {
+        currentInputConnection?.commitText(metin, 1)
+        panelKapat()
+    }
+
+    override fun panoSabitle(metin: String) {
+        PanoDeposu.sabitle(this, metin)
+        panoPaneliGuncelle()
+    }
+
+    override fun panoTemizle() {
+        PanoDeposu.temizle(this)
+        hassasUyari = false
+        panoPaneliGuncelle()
+    }
+
+    // ------------------------------------------------------------ Emoji
+    private fun sonEmojiler(): List<String> = ayarlar.sonEmojiler.split('\u0001').filter { it.isNotEmpty() }
+
+    private fun tonTercihleri(): Map<String, String> = ayarlar.emojiTonlari.split('\u0001')
+        .mapNotNull { s -> s.indexOf('=').takeIf { it > 0 }?.let { s.substring(0, it) to s.substring(it + 1) } }
+        .toMap()
+
+    private fun emojiAc() {
+        val v = gorunum ?: return
+        val p = emojiPaneli ?: return
+        p.sonKullanilanlar = sonEmojiler()
+        p.tonTercihleri = tonTercihleri()
+        p.sekme = if (p.sonKullanilanlar.isEmpty()) 1 else 0
+        v.panel = p
+    }
+
+    override fun emojiSecildi(emoji: String, taban: String) {
+        currentInputConnection?.commitText(emoji, 1)
+        otoBosluk = false
+        if (!gizli) {
+            val son = sonEmojiler().toMutableList()
+            son.remove(emoji)
+            son.add(0, emoji)
+            ayarlar.sonEmojiler = son.take(32).joinToString("\u0001")
+            if (taban != emoji && Emojiler.bul(taban)?.tonlar?.contains(emoji) == true) {
+                val t = tonTercihleri().toMutableMap()
+                t[taban] = emoji
+                ayarlar.emojiTonlari = t.entries.joinToString("\u0001") { "${it.key}=${it.value}" }
+                emojiPaneli?.tonTercihleri = t
+            } else if (taban == emoji && Emojiler.bul(taban)?.tonlar?.isNotEmpty() == true) {
+                val t = tonTercihleri().toMutableMap()
+                if (t.remove(taban) != null) {
+                    ayarlar.emojiTonlari = t.entries.joinToString("\u0001") { "${it.key}=${it.value}" }
+                    emojiPaneli?.tonTercihleri = t
+                }
+            }
+            emojiPaneli?.sonKullanilanlar = sonEmojiler()
+        }
+        gorunum?.invalidate()
+    }
+
+    override fun emojiAramaBaslat() {
+        val v = gorunum ?: return
+        v.panel = null
+        v.ayarla(Sayfa.HARF, false, true)
+        v.shift = Shift.KUCUK
+        aramaGuncelle("")
+    }
+
+    private fun aramaGuncelle(metin: String) {
+        aramaMetni = metin
+        val sonuc = Emojiler.ara(metin).map { e -> tonTercihleri()[e.ch] ?: e.ch }
+        gorunum?.aramaGoster(metin, sonuc)
+    }
+
+    override fun aramaKapat() {
+        val v = gorunum ?: return
+        aramaMetni = null
+        v.aramaGoster(null, emptyList())
+        v.ayarla(anaSayfa, ayarlar.rakamSatiri, !Duzen.sayisalMi(anaSayfa))
+        emojiAc()
     }
 }

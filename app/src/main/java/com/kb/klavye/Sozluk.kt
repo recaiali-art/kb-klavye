@@ -56,7 +56,7 @@ object Sozluk {
 
     @Synchronized
     fun kaydet(context: Context) {
-        if (!degisti) return
+        if (!degisti || !hazir) return
         val dosya = File(context.applicationContext.filesDir, "ogrenilen.tsv")
         dosya.writeText(ogrenilen.entries.joinToString("\n") { "${it.key}\t${it.value}" }, Charsets.UTF_8)
         degisti = false
@@ -79,9 +79,38 @@ object Sozluk {
         val k = kucuk(kelime)
         if (!k.all { it.isLetter() || it == '\'' }) return
         if (frekans.containsKey(k)) return
-        val yeni = if (hemen) maxOf(OGRENME_ESIGI, (ogrenilen[k] ?: 0) + 1) else (ogrenilen[k] ?: 0) + 1
+        val eski = ogrenilen[k] ?: 0
+        if (eski >= ELLE_EKLENDI) return
+        val yeni = if (hemen) maxOf(OGRENME_ESIGI, eski + 1) else eski + 1
         ogrenilen[k] = yeni
         degisti = true
+    }
+
+    const val ELLE_EKLENDI = 1000
+
+    /** Kişisel sözlük: kelime ve sayısı. Sayı [ELLE_EKLENDI] ve üstüyse kullanıcı elle eklemiştir. */
+    @Synchronized
+    fun kisiselListe(): List<Pair<String, Int>> =
+        ogrenilen.entries.filter { it.value >= OGRENME_ESIGI }.map { it.key to it.value }.sortedBy { it.first }
+
+    @Synchronized
+    fun elleEkle(kelime: String) {
+        val k = kucuk(kelime.trim())
+        if (k.isEmpty() || frekans.containsKey(k)) return
+        ogrenilen[k] = ELLE_EKLENDI
+        degisti = true
+    }
+
+    @Synchronized
+    fun unut(kelime: String) {
+        if (ogrenilen.remove(kucuk(kelime)) != null) degisti = true
+    }
+
+    @Synchronized
+    fun ogrenilenleriUnut() {
+        val once = ogrenilen.size
+        ogrenilen.entries.removeAll { it.value < ELLE_EKLENDI }
+        if (ogrenilen.size != once) degisti = true
     }
 
     /** Yazılan ön eke göre en olası kelimeler, en olası önce. */

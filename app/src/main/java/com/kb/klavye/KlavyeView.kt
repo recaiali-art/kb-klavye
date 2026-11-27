@@ -3,17 +3,17 @@ package com.kb.klavye
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
-import android.graphics.LinearGradient
-import android.graphics.Shader
 import android.graphics.DashPathEffect
+import android.graphics.LinearGradient
 import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.Typeface
 import android.os.Handler
 import android.os.Looper
 import android.view.MotionEvent
 import android.view.View
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
@@ -21,8 +21,7 @@ import kotlin.math.min
 data class Oneri(val metin: String, val kalin: Boolean = false, val tirnakli: Boolean = false)
 
 /**
- * Klavyenin tamamını (öneri şeridi + tuşlar + uzun basma balonu) tek bir View üzerinde çizer.
- * Çizim elle yapıldığı için hızlıdır ve her temaya uyar.
+ * Klavyenin tamamını (üst şerit + tuşlar + balonlar + paneller) tek bir View üzerinde çizer.
  */
 @SuppressLint("ViewConstructor")
 class KlavyeView(context: Context) : View(context) {
@@ -36,12 +35,27 @@ class KlavyeView(context: Context) : View(context) {
         fun bosluktaUzunBasildi()
         fun geriBildirim(tus: Tus)
         fun shiftKilitle()
+        fun aracSecildi(kimlik: String)
+        fun kisayolSecildi()
+        fun imlecKaydir(adim: Int)
+        fun kelimeSil(adet: Int)
+        fun panelKapat()
+        fun panoYapistir(metin: String)
+        fun panoSabitle(metin: String)
+        fun panoTemizle()
+        fun emojiSecildi(emoji: String, taban: String)
+        fun emojiAramaBaslat()
+        fun aramaKapat()
     }
 
     var dinleyici: Dinleyici? = null
 
-    private val d = resources.displayMetrics.density
-    private val sp = resources.displayMetrics.scaledDensity
+    val yogunluk = resources.displayMetrics.density
+    @Suppress("DEPRECATION")
+    val yaziYogunlugu = resources.displayMetrics.scaledDensity
+    private val d = yogunluk
+    private val sp = yaziYogunlugu
+    private val simge = Simgeler(yogunluk)
 
     // ---- Durum ----
     var tema: Tema = Tema.CAM
@@ -51,29 +65,53 @@ class KlavyeView(context: Context) : View(context) {
     var shift: Shift = Shift.KUCUK
         set(v) { if (field != v) { field = v; invalidate() } }
     private var rakamSatiri = false
-    var ipuclari = true
+    var ipuclari = false
         set(v) { field = v; invalidate() }
     var uzunBasmaMs = 400L
     var seritAcik = true
         private set
+    var gizli = false
+        set(v) { field = v; invalidate() }
+    var aracAcik = false
+        set(v) { field = v; invalidate() }
+    var imlecAcik = true
+    var kaydirSilAcik = true
 
     private var oneriler: List<Oneri> = emptyList()
     private var geriAlMetni: String? = null
     private var geriAlDuzeltilmis: String? = null
     private var sonSemboller: List<String> = emptyList()
+    private var kisayolMetni: String? = null
+
+    /** Emoji araması açıkken arama metni (null: arama kapalı). */
+    var aramaMetni: String? = null
+        private set
+    private var aramaSonuclari: List<String> = emptyList()
+
+    /** Pano ya da emoji paneli açıksa klavye yerine o çizilir. */
+    var panel: Panel? = null
+        set(v) { field = v; invalidate() }
 
     private data class Yerlesim(val tus: Tus, val r: RectF)
 
     private var yerlesim: List<Yerlesim> = emptyList()
-    private var seritYuk = 0f
+    private var ustAlanYuk = 0f
     private val seritKutulari = ArrayList<Pair<RectF, () -> Unit>>()
 
     // ---- Dokunma ----
     private val zamanlayici = Handler(Looper.getMainLooper())
     private var basili: Yerlesim? = null
     private var basiliId = -1
+    private var basX = 0f
+    private var basZaman = 0L
     private var uzunBasmaKullanildi = false
     private var seritBasili: RectF? = null
+    private var panelDokunuyor = false
+
+    private var imlecModu = false
+    private var sonImlecX = 0f
+    private var silKaydirModu = false
+    private var silAdet = 0
 
     private var balonAcik = false
     private var balonSecenek: List<String> = emptyList()
@@ -98,8 +136,6 @@ class KlavyeView(context: Context) : View(context) {
         strokeJoin = Paint.Join.ROUND
     }
     private val tmp = RectF()
-    private val yol = Path()
-
     private var gradyan: LinearGradient? = null
     private var gradyanYuk = -1
     private var gradyanTema: Tema? = null
@@ -117,18 +153,23 @@ class KlavyeView(context: Context) : View(context) {
         }
     }
 
-    fun sayfaDegistir(yeni: Sayfa) = ayarla(yeni, rakamSatiri, seritAcik)
-
     fun onerileriGoster(liste: List<Oneri>) {
         oneriler = liste
         geriAlMetni = null
         geriAlDuzeltilmis = null
+        kisayolMetni = null
         invalidate()
     }
 
     fun geriAlGoster(orijinal: String, duzeltilmis: String) {
         geriAlMetni = orijinal
         geriAlDuzeltilmis = duzeltilmis
+        kisayolMetni = null
+        invalidate()
+    }
+
+    fun kisayolGoster(metin: String) {
+        kisayolMetni = metin
         invalidate()
     }
 
@@ -137,16 +178,36 @@ class KlavyeView(context: Context) : View(context) {
         invalidate()
     }
 
+    fun aramaGoster(metin: String?, sonuclar: List<String>) {
+        val degisti = (metin == null) != (aramaMetni == null)
+        aramaMetni = metin
+        aramaSonuclari = sonuclar
+        if (degisti) {
+            requestLayout()
+            yerlestir()
+        }
+        invalidate()
+    }
+
     // ---------------------------------------------------------------- Ölçü
     private fun satirYuk(sayisal: Boolean) = if (sayisal) 54f * d else 46f * d
     private fun satirAra(sayisal: Boolean) = if (sayisal) 6f * d else 10f * d
 
+    private fun ustAlanHesapla(): Float {
+        val sayisal = Duzen.sayisalMi(sayfa)
+        ustAlanYuk = when {
+            aramaMetni != null -> 92f * d
+            seritAcik && !sayisal -> 42f * d
+            else -> 0f
+        }
+        return 4f * d + ustAlanYuk + (if (ustAlanYuk > 0) 10f * d else 4f * d)
+    }
+
     private fun toplamYukseklik(): Int {
         val sayisal = Duzen.sayisalMi(sayfa)
         val satirlar = Duzen.satirlar(sayfa, rakamSatiri && sayfa == Sayfa.HARF)
-        seritYuk = if (seritAcik && !sayisal) 42f * d else 0f
-        var h = 4f * d + seritYuk + (if (seritYuk > 0) 10f * d else 4f * d)
-        satirlar.forEachIndexed { i, s ->
+        var h = ustAlanHesapla()
+        satirlar.forEachIndexed { i, _ ->
             val rakamS = rakamSatiri && sayfa == Sayfa.HARF && i == 0
             h += if (rakamS) 38f * d else satirYuk(sayisal)
             if (i < satirlar.size - 1) h += satirAra(sayisal)
@@ -156,8 +217,7 @@ class KlavyeView(context: Context) : View(context) {
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val w = MeasureSpec.getSize(widthMeasureSpec)
-        setMeasuredDimension(w, toplamYukseklik())
+        setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), toplamYukseklik())
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
@@ -167,12 +227,11 @@ class KlavyeView(context: Context) : View(context) {
 
     private fun yerlestir() {
         if (width == 0) return
-        toplamYukseklik()
         val sayisal = Duzen.sayisalMi(sayfa)
         val satirlar = Duzen.satirlar(sayfa, rakamSatiri && sayfa == Sayfa.HARF)
         val padX = (if (sayisal) 6f else 4f) * d
         val ara = (if (sayisal) 6f else 5f) * d
-        var y = 4f * d + seritYuk + (if (seritYuk > 0) 10f * d else 4f * d)
+        var y = ustAlanHesapla()
         val liste = ArrayList<Yerlesim>()
         satirlar.forEachIndexed { i, satir ->
             val rakamS = rakamSatiri && sayfa == Sayfa.HARF && i == 0
@@ -206,49 +265,105 @@ class KlavyeView(context: Context) : View(context) {
         } else {
             canvas.drawColor(t.zemin)
         }
-        if (seritYuk > 0) seritCiz(canvas)
+        val p = panel
+        if (p != null) {
+            p.ciz(canvas)
+            return
+        }
+        seritKutulari.clear()
+        if (aramaMetni != null) aramaUstCiz(canvas) else if (ustAlanYuk > 0) seritCiz(canvas)
         val r = 7f * d
         for (y in yerlesim) tusCiz(canvas, y, r)
         if (balonAcik) balonCiz(canvas)
+        if (silKaydirModu) silKaydirCiz(canvas)
+    }
+
+    private fun kutuEkle(r: RectF, is_: () -> Unit) {
+        seritKutulari.add(Pair(r, is_))
+    }
+
+    private fun sigdir(s: String, gen: Float): String {
+        if (yaziBoya.measureText(s) <= gen) return s
+        var k = s
+        while (k.length > 1 && yaziBoya.measureText("$k…") > gen) k = k.dropLast(1)
+        return "$k…"
+    }
+
+    private fun aramaUstCiz(canvas: Canvas) {
+        val t = tema
+        val alan = RectF(8f * d, 8f * d, width - 56f * d, 42f * d)
+        boya.style = Paint.Style.FILL
+        boya.color = t.tus
+        canvas.drawRoundRect(alan, 17f * d, 17f * d, boya)
+        simge.ara(canvas, alan.left + 20f * d, alan.centerY(), 16f * d, t.ipucu)
+        yaziBoya.textAlign = Paint.Align.LEFT
+        yaziBoya.textSize = 15f * sp
+        yaziBoya.color = t.yazi
+        val metin = aramaMetni ?: ""
+        canvas.drawText(if (metin.isEmpty()) "Emoji ara" else metin, alan.left + 36f * d, alan.centerY() + 5f * d, yaziBoya)
+        if (metin.isNotEmpty()) {
+            val x = alan.left + 36f * d + yaziBoya.measureText(metin) + 2f * d
+            boya.color = t.vurgu
+            canvas.drawRect(x, alan.centerY() - 10f * d, x + 2f * d, alan.centerY() + 10f * d, boya)
+        }
+        yaziBoya.textAlign = Paint.Align.CENTER
+        val kapat = RectF(width - 50f * d, 4f * d, width - 6f * d, 46f * d)
+        simge.kapat(canvas, kapat.centerX(), kapat.centerY(), 20f * d, t.serit)
+        kutuEkle(kapat) { dinleyici?.aramaKapat() }
+        // Sonuçlar
+        val ust = 50f * d
+        val n = 8
+        val g = (width - 8f * d) / n
+        yaziBoya.textSize = 24f * sp
+        if (aramaSonuclari.isEmpty() && metin.isNotEmpty()) {
+            yaziBoya.textSize = 14f * sp
+            yaziBoya.color = t.ipucu
+            canvas.drawText("Sonuç yok", width / 2f, ust + 26f * d, yaziBoya)
+        }
+        aramaSonuclari.take(n).forEachIndexed { i, e ->
+            val k = RectF(4f * d + i * g, ust, 4f * d + (i + 1) * g, ust + 42f * d)
+            if (seritBasili == k) {
+                boya.color = t.basili; canvas.drawRoundRect(k, 8f * d, 8f * d, boya)
+            }
+            yaziBoya.color = 0xFF000000.toInt()
+            yaziBoya.textSize = 24f * sp
+            canvas.drawText(e, k.centerX(), k.centerY() + 8f * d, yaziBoya)
+            kutuEkle(k) { dinleyici?.emojiSecildi(e, e) }
+        }
     }
 
     private fun seritCiz(canvas: Canvas) {
-        seritKutulari.clear()
         val t = tema
         val ust = 4f * d
-        val alt = ust + seritYuk
+        val alt = ust + ustAlanYuk
         val orta = (ust + alt) / 2
         yaziBoya.color = t.serit
         yaziBoya.typeface = Typeface.DEFAULT
 
         val geriAl = geriAlMetni
         if (geriAl != null) {
-            // Kesikli çerçeveli geri al düğmesi + düzeltilmiş kelime
             yaziBoya.textSize = 15f * sp
-            val metin = geriAl
-            val genislik = yaziBoya.measureText(metin) + 46f * d
+            val genislik = yaziBoya.measureText(geriAl) + 46f * d
             val kutu = RectF(8f * d, orta - 16f * d, 8f * d + genislik, orta + 16f * d)
             cizgi.color = t.ipucu
             cizgi.strokeWidth = 1.2f * d
             cizgi.pathEffect = DashPathEffect(floatArrayOf(5f * d, 4f * d), 0f)
             canvas.drawRoundRect(kutu, 16f * d, 16f * d, cizgi)
             cizgi.pathEffect = null
-            geriAlSimgesi(canvas, kutu.left + 18f * d, orta, t.serit)
+            simge.geriAl(canvas, kutu.left + 18f * d, orta, 16f * d, t.serit)
             yaziBoya.textAlign = Paint.Align.LEFT
-            canvas.drawText(metin, kutu.left + 32f * d, orta + yaziBoya.textSize * 0.35f, yaziBoya)
+            canvas.drawText(geriAl, kutu.left + 32f * d, orta + yaziBoya.textSize * 0.35f, yaziBoya)
             yaziBoya.textAlign = Paint.Align.CENTER
             kutuEkle(kutu) { dinleyici?.geriAlSecildi() }
-            val duz = geriAlDuzeltilmis ?: ""
             yaziBoya.textSize = 16f * sp
             yaziBoya.typeface = Typeface.DEFAULT_BOLD
-            canvas.drawText(duz, (kutu.right + width) / 2, orta + yaziBoya.textSize * 0.35f, yaziBoya)
+            canvas.drawText(geriAlDuzeltilmis ?: "", (kutu.right + width) / 2, orta + yaziBoya.textSize * 0.35f, yaziBoya)
             yaziBoya.typeface = Typeface.DEFAULT
             return
         }
 
-        if (Duzen.sayisalMi(sayfa)) return
-
-        if (sayfa != Sayfa.HARF && sonSemboller.isNotEmpty()) {
+        if (sayfa != Sayfa.HARF) {
+            if (sonSemboller.isEmpty()) return
             yaziBoya.textSize = 12f * sp
             yaziBoya.color = t.ipucu
             yaziBoya.typeface = Typeface.DEFAULT_BOLD
@@ -263,6 +378,7 @@ class KlavyeView(context: Context) : View(context) {
             sonSemboller.take(8).forEachIndexed { i, s ->
                 val kutu = RectF(bas + i * g, ust, bas + (i + 1) * g, alt)
                 if (seritBasili == kutu) {
+                    boya.style = Paint.Style.FILL
                     boya.color = t.basili; canvas.drawRoundRect(kutu, 8f * d, 8f * d, boya)
                 }
                 canvas.drawText(s, kutu.centerX(), orta + 6f * d, yaziBoya)
@@ -271,11 +387,65 @@ class KlavyeView(context: Context) : View(context) {
             return
         }
 
+        if (aracAcik) {
+            aracCubuguCiz(canvas, ust, alt, orta)
+            return
+        }
+
+        // Sol düğme: araç çubuğu (gizli modda maske etiketi)
+        val solG: Float
+        if (gizli) {
+            yaziBoya.textSize = 13f * sp
+            yaziBoya.typeface = Typeface.DEFAULT_BOLD
+            val g = yaziBoya.measureText("Gizli") + 36f * d
+            val kutu = RectF(6f * d, orta - 14f * d, 6f * d + g, orta + 14f * d)
+            boya.style = Paint.Style.FILL
+            boya.color = t.vurgu
+            canvas.drawRoundRect(kutu, 14f * d, 14f * d, boya)
+            simge.maske(canvas, kutu.left + 15f * d, orta, 16f * d, t.vurguYazi)
+            yaziBoya.color = t.vurguYazi
+            yaziBoya.textAlign = Paint.Align.LEFT
+            canvas.drawText("Gizli", kutu.left + 27f * d, orta + 5f * d, yaziBoya)
+            yaziBoya.textAlign = Paint.Align.CENTER
+            yaziBoya.typeface = Typeface.DEFAULT
+            kutuEkle(RectF(kutu.left, ust, kutu.right, alt)) { dinleyici?.aracSecildi("ac") }
+            solG = kutu.right + 4f * d
+        } else {
+            val kutu = RectF(4f * d, ust, 48f * d, alt)
+            if (seritBasili == kutu) {
+                boya.style = Paint.Style.FILL
+                boya.color = t.basili; canvas.drawRoundRect(kutu, 8f * d, 8f * d, boya)
+            }
+            simge.arti(canvas, kutu.centerX(), orta, 22f * d, t.serit)
+            boya.style = Paint.Style.FILL
+            boya.color = t.ayrac
+            canvas.drawRect(kutu.right, orta - 12f * d, kutu.right + max(1f, d), orta + 12f * d, boya)
+            kutuEkle(kutu) { dinleyici?.aracSecildi("ac") }
+            solG = kutu.right + 2f * d
+        }
+
+        val kisa = kisayolMetni
+        if (kisa != null) {
+            val kutu = RectF(solG + 4f * d, orta - 16f * d, width - 8f * d, orta + 16f * d)
+            boya.style = Paint.Style.FILL
+            boya.color = t.tus
+            canvas.drawRoundRect(kutu, 16f * d, 16f * d, boya)
+            simge.simsek(canvas, kutu.left + 18f * d, orta, 16f * d, t.vurgu, dolu = true)
+            yaziBoya.textAlign = Paint.Align.LEFT
+            yaziBoya.textSize = 15f * sp
+            yaziBoya.color = t.yazi
+            canvas.drawText(sigdir(kisa.replace('\n', ' '), kutu.width() - 44f * d), kutu.left + 32f * d, orta + 5f * d, yaziBoya)
+            yaziBoya.textAlign = Paint.Align.CENTER
+            kutuEkle(kutu) { dinleyici?.kisayolSecildi() }
+            return
+        }
+
         if (oneriler.isEmpty()) return
         val n = oneriler.size
-        val g = (width - 8f * d) / n
+        val bas = solG
+        val g = (width - bas - 4f * d) / n
         oneriler.forEachIndexed { i, o ->
-            val kutu = RectF(4f * d + i * g, ust, 4f * d + (i + 1) * g, alt)
+            val kutu = RectF(bas + i * g, ust, bas + (i + 1) * g, alt)
             if (seritBasili == kutu) {
                 boya.style = Paint.Style.FILL
                 boya.color = t.basili
@@ -296,15 +466,38 @@ class KlavyeView(context: Context) : View(context) {
         yaziBoya.typeface = Typeface.DEFAULT
     }
 
-    private fun kutuEkle(r: RectF, is_: () -> Unit) {
-        seritKutulari.add(Pair(r, is_))
-    }
-
-    private fun sigdir(s: String, gen: Float): String {
-        if (yaziBoya.measureText(s) <= gen) return s
-        var k = s
-        while (k.length > 1 && yaziBoya.measureText("$k…") > gen) k = k.dropLast(1)
-        return "$k…"
+    private fun aracCubuguCiz(canvas: Canvas, ust: Float, alt: Float, orta: Float) {
+        val t = tema
+        val araclar = listOf("kapat", "pano", "kisayol", "gizli", "tema", "ayarlar")
+        val g = (width - 8f * d) / araclar.size
+        araclar.forEachIndexed { i, a ->
+            val kutu = RectF(4f * d + i * g, ust + 3f * d, 4f * d + (i + 1) * g, alt - 3f * d)
+            val etkin = a == "gizli" && gizli
+            boya.style = Paint.Style.FILL
+            if (etkin) {
+                boya.color = t.vurgu
+                canvas.drawRoundRect(kutu, 10f * d, 10f * d, boya)
+            } else if (seritBasili == kutu) {
+                boya.color = t.basili
+                canvas.drawRoundRect(kutu, 10f * d, 10f * d, boya)
+            }
+            val renk = if (etkin) t.vurguYazi else t.serit
+            val cx = kutu.centerX()
+            val s = 22f * d
+            when (a) {
+                "kapat" -> simge.kapat(canvas, cx, orta, 20f * d, renk)
+                "pano" -> simge.pano(canvas, cx, orta, s, renk)
+                "kisayol" -> simge.simsek(canvas, cx, orta, s, renk)
+                "gizli" -> simge.maske(canvas, cx, orta, s, renk)
+                "tema" -> simge.tema(canvas, cx, orta, s, renk)
+                "ayarlar" -> simge.ayarlar(canvas, cx, orta, s, renk)
+            }
+            if (i == 0) {
+                boya.color = t.ayrac
+                canvas.drawRect(kutu.right, orta - 12f * d, kutu.right + max(1f, d), orta + 12f * d, boya)
+            }
+            kutuEkle(kutu) { dinleyici?.aracSecildi(a) }
+        }
     }
 
     private fun tusCiz(canvas: Canvas, y: Yerlesim, r: Float) {
@@ -312,8 +505,11 @@ class KlavyeView(context: Context) : View(context) {
         val tus = y.tus
         val rect = y.r
         val ozelMi = tus.tur == TusTuru.SHIFT || tus.tur == TusTuru.SIL || tus.tur == TusTuru.SAYFA ||
+            tus.tur == TusTuru.EMOJI ||
             (Duzen.sayisalMi(sayfa) && (tus.tur == TusTuru.BOSLUK || tus.agirlik < 1f))
+        val imlecBosluk = imlecModu && tus.tur == TusTuru.BOSLUK
         val zemin = when {
+            imlecBosluk -> t.vurgu
             tus.tur == TusTuru.ENTER -> t.vurgu
             tus.tur == TusTuru.SHIFT && shift == Shift.KILIT -> t.vurgu
             tus.tur == TusTuru.SHIFT && shift == Shift.TEK -> t.tus
@@ -321,18 +517,20 @@ class KlavyeView(context: Context) : View(context) {
             else -> t.tus
         }
         val yazi = when {
+            imlecBosluk -> t.vurguYazi
             tus.tur == TusTuru.ENTER -> t.vurguYazi
             tus.tur == TusTuru.SHIFT && shift == Shift.KILIT -> t.vurguYazi
             tus.tur == TusTuru.SHIFT && shift == Shift.TEK -> if (t.gorselli || t.vurgu == t.tus) t.yazi else t.vurgu
             ozelMi -> t.ozelYazi
             else -> t.yazi
         }
-        // gölge
+        val soluk = imlecModu && !imlecBosluk
+        val saveSay = if (soluk) canvas.saveLayerAlpha(rect.left - 2f * d, rect.top - 2f * d, rect.right + 2f * d, rect.bottom + 4f * d, 80) else -1
+
         boya.style = Paint.Style.FILL
         boya.color = t.golge
         tmp.set(rect.left, rect.top + 1.5f * d, rect.right, rect.bottom + 1.5f * d)
         canvas.drawRoundRect(tmp, r, r, boya)
-        // gövde
         boya.color = zemin
         canvas.drawRoundRect(rect, r, r, boya)
         if (t.camKenar != 0) {
@@ -342,7 +540,7 @@ class KlavyeView(context: Context) : View(context) {
             tmp.set(rect.left + 0.5f * d, rect.top + 0.5f * d, rect.right - 0.5f * d, rect.bottom - 0.5f * d)
             canvas.drawRoundRect(tmp, r, r, cizgi)
         }
-        if (basili?.tus === tus && basili?.r === rect) {
+        if (basili?.tus === tus && basili?.r === rect && !imlecModu) {
             boya.color = t.basili
             canvas.drawRoundRect(rect, r, r, boya)
         }
@@ -350,17 +548,28 @@ class KlavyeView(context: Context) : View(context) {
         val cx = rect.centerX()
         val cy = rect.centerY()
         when (tus.tur) {
-            TusTuru.SHIFT -> shiftSimgesi(canvas, cx, cy, yazi, shift != Shift.KUCUK, shift == Shift.KILIT)
-            TusTuru.SIL -> silSimgesi(canvas, cx, cy, yazi)
-            TusTuru.ENTER -> enterSimgesi(canvas, cx, cy, yazi)
+            TusTuru.SHIFT -> simge.shift(canvas, cx, cy, 22f * d, yazi, shift != Shift.KUCUK, shift == Shift.KILIT)
+            TusTuru.SIL -> simge.sil(canvas, cx, cy, 24f * d, yazi)
+            TusTuru.ENTER -> simge.enter(canvas, cx, cy, 22f * d, yazi)
+            TusTuru.EMOJI -> simge.emoji(canvas, cx, cy, 22f * d, yazi)
             TusTuru.BOSLUK -> {
-                if (tus.etiket.isNotEmpty()) {
-                    yaziBoya.color = yazi
-                    yaziBoya.textSize = 14f * sp
-                    yaziBoya.typeface = Typeface.DEFAULT
-                    canvas.drawText(tus.etiket, cx, cy + yaziBoya.textSize * 0.35f, yaziBoya)
-                } else {
-                    boslukSimgesi(canvas, cx, cy, yazi)
+                yaziBoya.color = yazi
+                yaziBoya.textSize = 14f * sp
+                when {
+                    imlecBosluk -> {
+                        yaziBoya.typeface = Typeface.DEFAULT_BOLD
+                        canvas.drawText("‹   İmleç   ›", cx, cy + 5f * d, yaziBoya)
+                        yaziBoya.typeface = Typeface.DEFAULT
+                    }
+                    Duzen.sayisalMi(sayfa) -> simge.bosluk(canvas, cx, cy, 24f * d, yazi)
+                    gizli -> {
+                        yaziBoya.typeface = Typeface.DEFAULT_BOLD
+                        val g = yaziBoya.measureText("Gizli")
+                        simge.maske(canvas, cx - g / 2 - 6f * d, cy, 17f * d, yazi)
+                        canvas.drawText("Gizli", cx + 10f * d, cy + 5f * d, yaziBoya)
+                        yaziBoya.typeface = Typeface.DEFAULT
+                    }
+                    else -> canvas.drawText(tus.etiket, cx, cy + yaziBoya.textSize * 0.35f, yaziBoya)
                 }
             }
             else -> {
@@ -395,6 +604,7 @@ class KlavyeView(context: Context) : View(context) {
                 }
             }
         }
+        if (saveSay >= 0) canvas.restoreToCount(saveSay)
     }
 
     private fun gosterilecek(tus: Tus): String =
@@ -417,7 +627,7 @@ class KlavyeView(context: Context) : View(context) {
                 canvas.drawRoundRect(tmp, 8f * d, 8f * d, boya)
                 yaziBoya.color = t.vurguYazi
             } else {
-                yaziBoya.color = if (t.gorselli && t.kimlik == "camkoyu") 0xFFFFFFFF.toInt() else t.yazi
+                yaziBoya.color = if (t.kimlik == "camkoyu") 0xFFFFFFFF.toInt() else t.yazi
             }
             yaziBoya.textSize = 21f * sp
             yaziBoya.typeface = Typeface.DEFAULT
@@ -425,107 +635,29 @@ class KlavyeView(context: Context) : View(context) {
         }
     }
 
-    // ---------------------------------------------------------------- Simgeler (24 birimlik kutu)
-    private fun olcekle(cx: Float, cy: Float, boyut: Float): (Float, Float) -> Pair<Float, Float> {
-        val s = boyut / 24f
-        return { x, y -> Pair(cx + (x - 12f) * s, cy + (y - 12f) * s) }
-    }
-
-    private fun shiftSimgesi(c: Canvas, cx: Float, cy: Float, renk: Int, dolu: Boolean, kilit: Boolean) {
-        val p = olcekle(cx, cy - if (kilit) 2f * d else 0f, 22f * d)
-        yol.reset()
-        val n = listOf(12f to 4f, 4f to 12f, 8.5f to 12f, 8.5f to 19f, 15.5f to 19f, 15.5f to 12f, 20f to 12f)
-        n.forEachIndexed { i, (x, y) ->
-            val (a, b) = p(x, y)
-            if (i == 0) yol.moveTo(a, b) else yol.lineTo(a, b)
+    private fun silKaydirCiz(canvas: Canvas) {
+        val t = tema
+        val metin = when {
+            silAdet <= 0 -> "Silmek için sola kaydırın"
+            silAdet == 1 -> "← Son kelime silinecek"
+            else -> "← $silAdet kelime silinecek"
         }
-        yol.close()
-        if (dolu) {
-            boya.style = Paint.Style.FILL
-            boya.color = renk
-            c.drawPath(yol, boya)
-        }
-        cizgi.color = renk
-        cizgi.strokeWidth = 2f * d * 22f / 24f
-        cizgi.pathEffect = null
-        c.drawPath(yol, cizgi)
-        if (kilit) {
-            val (a1, b1) = p(8f, 23.5f)
-            val (a2, _) = p(16f, 23.5f)
-            cizgi.strokeWidth = 2.5f * d
-            c.drawLine(a1, b1, a2, b1, cizgi)
-        }
-    }
-
-    private fun silSimgesi(c: Canvas, cx: Float, cy: Float, renk: Int) {
-        val p = olcekle(cx, cy, 24f * d)
-        yol.reset()
-        listOf(21f to 5f, 9f to 5f, 3f to 12f, 9f to 19f, 21f to 19f).forEachIndexed { i, (x, y) ->
-            val (a, b) = p(x, y)
-            if (i == 0) yol.moveTo(a, b) else yol.lineTo(a, b)
-        }
-        yol.close()
-        cizgi.color = renk
-        cizgi.strokeWidth = 2f * d
-        cizgi.pathEffect = null
-        c.drawPath(yol, cizgi)
-        val (x1, y1) = p(12f, 9f); val (x2, y2) = p(18f, 15f)
-        c.drawLine(x1, y1, x2, y2, cizgi)
-        val (x3, y3) = p(18f, 9f); val (x4, y4) = p(12f, 15f)
-        c.drawLine(x3, y3, x4, y4, cizgi)
-    }
-
-    private fun enterSimgesi(c: Canvas, cx: Float, cy: Float, renk: Int) {
-        val p = olcekle(cx, cy, 22f * d)
-        cizgi.color = renk
-        cizgi.strokeWidth = 2.2f * d
-        cizgi.pathEffect = null
-        yol.reset()
-        p(20f, 5f).let { yol.moveTo(it.first, it.second) }
-        p(20f, 12f).let { yol.lineTo(it.first, it.second) }
-        p(17f, 15f).let { yol.quadTo(p(20f, 15f).first, p(20f, 15f).second, it.first, it.second) }
-        p(5f, 15f).let { yol.lineTo(it.first, it.second) }
-        c.drawPath(yol, cizgi)
-        yol.reset()
-        p(9f, 11f).let { yol.moveTo(it.first, it.second) }
-        p(5f, 15f).let { yol.lineTo(it.first, it.second) }
-        p(9f, 19f).let { yol.lineTo(it.first, it.second) }
-        c.drawPath(yol, cizgi)
-    }
-
-    private fun boslukSimgesi(c: Canvas, cx: Float, cy: Float, renk: Int) {
-        val p = olcekle(cx, cy, 24f * d)
-        cizgi.color = renk
-        cizgi.strokeWidth = 2f * d
-        yol.reset()
-        p(4f, 10f).let { yol.moveTo(it.first, it.second) }
-        p(4f, 14f).let { yol.lineTo(it.first, it.second) }
-        p(20f, 14f).let { yol.lineTo(it.first, it.second) }
-        p(20f, 10f).let { yol.lineTo(it.first, it.second) }
-        c.drawPath(yol, cizgi)
-    }
-
-    private fun geriAlSimgesi(c: Canvas, cx: Float, cy: Float, renk: Int) {
-        val p = olcekle(cx, cy, 16f * d)
-        cizgi.color = renk
-        cizgi.strokeWidth = 2f * d
-        yol.reset()
-        p(9f, 14f).let { yol.moveTo(it.first, it.second) }
-        p(4f, 9f).let { yol.lineTo(it.first, it.second) }
-        p(9f, 4f).let { yol.lineTo(it.first, it.second) }
-        c.drawPath(yol, cizgi)
-        yol.reset()
-        p(4f, 9f).let { yol.moveTo(it.first, it.second) }
-        p(14f, 9f).let { yol.lineTo(it.first, it.second) }
-        p(14f, 21f).let { yol.quadTo(p(21f, 15f).first, p(21f, 15f).second, it.first, it.second) }
-        p(11f, 21f).let { yol.lineTo(it.first, it.second) }
-        c.drawPath(yol, cizgi)
+        yaziBoya.textSize = 14f * sp
+        yaziBoya.typeface = Typeface.DEFAULT_BOLD
+        val g = yaziBoya.measureText(metin) + 28f * d
+        val ust = ustAlanYuk + 14f * d
+        tmp.set((width - g) / 2, ust, (width + g) / 2, ust + 34f * d)
+        boya.style = Paint.Style.FILL
+        boya.color = t.vurgu
+        canvas.drawRoundRect(tmp, 17f * d, 17f * d, boya)
+        yaziBoya.color = t.vurguYazi
+        canvas.drawText(metin, tmp.centerX(), tmp.centerY() + 5f * d, yaziBoya)
+        yaziBoya.typeface = Typeface.DEFAULT
     }
 
     // ---------------------------------------------------------------- Dokunma
     private fun tusBul(x: Float, y: Float): Yerlesim? {
         yerlesim.firstOrNull { it.r.contains(x, y) }?.let { return it }
-        // Tuşlar arasındaki boşluklar için en yakın tuşu seç.
         var enIyi: Yerlesim? = null
         var enKisa = Float.MAX_VALUE
         for (k in yerlesim) {
@@ -539,15 +671,21 @@ class KlavyeView(context: Context) : View(context) {
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
+        val p = panel
+        if (p != null) {
+            if (e.actionMasked == MotionEvent.ACTION_DOWN) panelDokunuyor = true
+            if (panelDokunuyor && e.pointerCount == 1) p.dokun(e)
+            if (e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL) panelDokunuyor = false
+            return true
+        }
         val idx = e.actionIndex
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
                 val x = e.getX(idx)
                 val y = e.getY(idx)
-                if (balonAcik) return true
-                // önceki parmağı bitir (hızlı yazım)
-                if (basili != null) bitir(iptal = false)
-                if (seritYuk > 0 && y < 4f * d + seritYuk + 4f * d) {
+                if (balonAcik || imlecModu || silKaydirModu) return true
+                if (basili != null) bitir(iptal = false, x = Float.NaN)
+                if (ustAlanYuk > 0 && y < 4f * d + ustAlanYuk + 4f * d) {
                     seritBasili = seritKutulari.firstOrNull { it.first.contains(x, y) }?.first
                     basiliId = e.getPointerId(idx)
                     invalidate()
@@ -556,20 +694,59 @@ class KlavyeView(context: Context) : View(context) {
                 val k = tusBul(x, y) ?: return true
                 basili = k
                 basiliId = e.getPointerId(idx)
+                basX = x
+                basZaman = e.eventTime
                 uzunBasmaKullanildi = false
                 dinleyici?.geriBildirim(k.tus)
-                if (k.tus.tur == TusTuru.SIL) {
-                    dinleyici?.silBasildi()
-                    zamanlayici.postDelayed(silTekrar, 420)
-                } else if (k.tus.secenekler.isNotEmpty() || k.tus.tur == TusTuru.BOSLUK || k.tus.tur == TusTuru.SHIFT) {
-                    zamanlayici.postDelayed(uzunBasma, if (k.tus.tur == TusTuru.BOSLUK) 550L else uzunBasmaMs)
+                when {
+                    k.tus.tur == TusTuru.SIL -> {
+                        dinleyici?.silBasildi()
+                        zamanlayici.postDelayed(silTekrar, 420)
+                    }
+                    k.tus.secenekler.isNotEmpty() || k.tus.tur == TusTuru.SHIFT -> zamanlayici.postDelayed(uzunBasma, uzunBasmaMs)
+                    k.tus.tur == TusTuru.BOSLUK -> zamanlayici.postDelayed(uzunBasma, 600L)
                 }
                 invalidate()
             }
             MotionEvent.ACTION_MOVE -> {
+                val i = e.findPointerIndex(basiliId)
+                if (i < 0) return true
+                val x = e.getX(i)
                 if (balonAcik) {
-                    val i = e.findPointerIndex(basiliId)
-                    if (i >= 0) balonSec(e.getX(i))
+                    balonSec(x)
+                    return true
+                }
+                val k = basili ?: return true
+                val dx = x - basX
+                if (k.tus.tur == TusTuru.BOSLUK && imlecAcik && !uzunBasmaKullanildi) {
+                    if (!imlecModu && abs(dx) > 14f * d) {
+                        imlecModu = true
+                        sonImlecX = x
+                        zamanlayici.removeCallbacks(uzunBasma)
+                        invalidate()
+                    }
+                    if (imlecModu) {
+                        val adim = ((x - sonImlecX) / (11f * d)).toInt()
+                        if (adim != 0) {
+                            dinleyici?.imlecKaydir(adim)
+                            sonImlecX += adim * 11f * d
+                        }
+                    }
+                } else if (k.tus.tur == TusTuru.SIL && kaydirSilAcik) {
+                    if (dx < -24f * d) {
+                        if (!silKaydirModu) {
+                            silKaydirModu = true
+                            zamanlayici.removeCallbacks(silTekrar)
+                        }
+                        val yeni = 1 + ((-dx - 24f * d) / (36f * d)).toInt()
+                        if (yeni != silAdet) {
+                            silAdet = yeni
+                            invalidate()
+                        }
+                    } else if (silKaydirModu && dx > -12f * d && silAdet != 0) {
+                        silAdet = 0
+                        invalidate()
+                    }
                 }
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
@@ -580,25 +757,37 @@ class KlavyeView(context: Context) : View(context) {
                     if (sb.contains(e.getX(idx), e.getY(idx))) {
                         seritKutulari.firstOrNull { it.first == sb }?.second?.invoke()
                     }
+                    basiliId = -1
                     invalidate()
                     return true
                 }
-                bitir(iptal = false)
+                bitir(iptal = false, x = e.getX(idx), zaman = e.eventTime)
             }
-            MotionEvent.ACTION_CANCEL -> bitir(iptal = true)
+            MotionEvent.ACTION_CANCEL -> bitir(iptal = true, x = Float.NaN)
         }
         return true
     }
 
-    private fun bitir(iptal: Boolean) {
+    private fun bitir(iptal: Boolean, x: Float, zaman: Long = 0L) {
         zamanlayici.removeCallbacks(uzunBasma)
         zamanlayici.removeCallbacks(silTekrar)
         val k = basili
-        if (balonAcik) {
-            if (!iptal) balonSecenek.getOrNull(balonSecili)?.let { dinleyici?.metin(it, sayfa != Sayfa.HARF) }
-            balonKapat()
-        } else if (k != null && !iptal && !uzunBasmaKullanildi) {
-            tusBirak(k.tus)
+        when {
+            balonAcik -> {
+                if (!iptal) balonSecenek.getOrNull(balonSecili)?.let { dinleyici?.metin(it, sayfa != Sayfa.HARF) }
+                balonKapat()
+            }
+            imlecModu -> imlecModu = false
+            silKaydirModu -> {
+                silKaydirModu = false
+                if (!iptal && silAdet > 0) dinleyici?.kelimeSil(silAdet)
+                silAdet = 0
+            }
+            k != null && !iptal && !uzunBasmaKullanildi -> {
+                val hizliSolKaydirma = kaydirSilAcik && k.tus.tur == TusTuru.HARF && !x.isNaN() &&
+                    basX - x > width * 0.35f && zaman - basZaman < 400
+                if (hizliSolKaydirma) dinleyici?.kelimeSil(1) else tusBirak(k.tus)
+            }
         }
         basili = null
         basiliId = -1
@@ -626,6 +815,7 @@ class KlavyeView(context: Context) : View(context) {
             return
         }
         if (tus.tur == TusTuru.BOSLUK) {
+            if (imlecModu) return
             uzunBasmaKullanildi = true
             dinleyici?.bosluktaUzunBasildi()
             invalidate()
@@ -673,5 +863,4 @@ class KlavyeView(context: Context) : View(context) {
         super.onDetachedFromWindow()
         zamanlayici.removeCallbacksAndMessages(null)
     }
-
 }

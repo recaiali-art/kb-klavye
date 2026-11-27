@@ -6,6 +6,7 @@ import android.os.Bundle
 import android.provider.Settings
 import android.view.inputmethod.InputMethodManager
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -33,6 +34,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -40,6 +42,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -66,12 +69,14 @@ private val Cizgi = Color(0xFFECEEF2)
 class MainActivity : ComponentActivity() {
 
     private var durum by mutableStateOf(Durum(false, false, false))
+    private var ekran by mutableStateOf("ana")
 
     data class Durum(val etkin: Boolean, val varsayilan: Boolean, val bitti: Boolean)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         durum = durumOku()
+        ekran = intent?.getStringExtra("ekran") ?: "ana"
         setContent {
             MaterialTheme(colorScheme = lightColorScheme(primary = Lacivert, background = Zemin, surface = Color.White)) {
                 Box(Modifier.fillMaxSize().background(Zemin).safeDrawingPadding()) {
@@ -87,11 +92,24 @@ class MainActivity : ComponentActivity() {
                             },
                         )
                     } else {
-                        AyarlarEkrani(Ayarlar(this@MainActivity))
+                        BackHandler(enabled = ekran != "ana") { ekran = "ana" }
+                        val geri = { ekran = "ana" }
+                        when (ekran) {
+                            "kisayollar" -> KisayollarEkrani(geri)
+                            "sozluk" -> SozlukEkrani(geri)
+                            "pano" -> PanoAyarEkrani(Ayarlar(this@MainActivity), geri) { ekran = it }
+                            else -> AyarlarEkrani(Ayarlar(this@MainActivity)) { ekran = it }
+                        }
                     }
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        ekran = intent.getStringExtra("ekran") ?: "ana"
     }
 
     override fun onResume() {
@@ -202,7 +220,7 @@ private fun AnaDugme(metin: String, tikla: () -> Unit) {
 // ---------------------------------------------------------------- Ayarlar
 
 @Composable
-private fun AyarlarEkrani(ayarlar: Ayarlar) {
+private fun AyarlarEkrani(ayarlar: Ayarlar, git: (String) -> Unit) {
     var tema by remember { mutableStateOf(ayarlar.tema) }
     var deneme by remember { mutableStateOf("") }
     val etkin = if (tema == Ayarlar.TEMA_OTO_CAM) ayarlar.etkinTema() else tema
@@ -267,11 +285,20 @@ private fun AyarlarEkrani(ayarlar: Ayarlar) {
                 AnahtarSatiri("Rakam satırı", ayarlar.rakamSatiri, son = true) { ayarlar.rakamSatiri = it }
             }
         }
+        item {
+            Kart {
+                BaglantiSatiri("Kişisel sözlük") { git("sozluk") }
+                BaglantiSatiri("Kısayollar") { git("kisayollar") }
+                BaglantiSatiri("Pano", son = true) { git("pano") }
+            }
+        }
         item { Baslik("TUŞLAR VE ÖZEL KARAKTERLER") }
         item {
             Kart {
                 AnahtarSatiri("Tuş köşesi ipuçları", ayarlar.ipuclari) { ayarlar.ipuclari = it }
-                AnahtarSatiri("Son kullanılan semboller", ayarlar.sonSemboller, son = true) { ayarlar.sonSemboller = it }
+                AnahtarSatiri("Son kullanılan semboller", ayarlar.sonSemboller) { ayarlar.sonSemboller = it }
+                AnahtarSatiri("Boşlukla imleç kaydırma", ayarlar.imlecKaydirma) { ayarlar.imlecKaydirma = it }
+                AnahtarSatiri("Kaydırarak kelime silme", ayarlar.kaydirarakSil, son = true) { ayarlar.kaydirarakSil = it }
             }
         }
         item {
@@ -301,6 +328,15 @@ private fun AyarlarEkrani(ayarlar: Ayarlar) {
             Kart {
                 AnahtarSatiri("Tuş sesi", ayarlar.tusSesi) { ayarlar.tusSesi = it }
                 AnahtarSatiri("Titreşim", ayarlar.titresim, son = true) { ayarlar.titresim = it }
+            }
+        }
+        item { Baslik("GİZLİLİK") }
+        item {
+            Kart {
+                AnahtarSatiri(
+                    "Gizli mod", ayarlar.gizliMod, son = true,
+                    aciklama = "Açıkken klavye yeni kelime öğrenmez, panoya ve son kullanılanlara bir şey eklemez.",
+                ) { ayarlar.gizliMod = it }
             }
         }
         item {
@@ -345,7 +381,7 @@ private fun Kart(icerik: @Composable () -> Unit) {
 }
 
 @Composable
-private fun AnahtarSatiri(etiket: String, baslangic: Boolean, son: Boolean = false, degisti: (Boolean) -> Unit) {
+private fun AnahtarSatiri(etiket: String, baslangic: Boolean, son: Boolean = false, aciklama: String? = null, degisti: (Boolean) -> Unit) {
     var acik by remember { mutableStateOf(baslangic) }
     Column {
         Row(
@@ -353,7 +389,10 @@ private fun AnahtarSatiri(etiket: String, baslangic: Boolean, son: Boolean = fal
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text(etiket, fontSize = 16.sp, color = Metin, modifier = Modifier.weight(1f))
+            Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
+                Text(etiket, fontSize = 16.sp, color = Metin)
+                if (aciklama != null) Text(aciklama, fontSize = 13.sp, color = Color(0xFF5B6470))
+            }
             Switch(
                 checked = acik,
                 onCheckedChange = { acik = it; degisti(it) },
@@ -396,5 +435,350 @@ private fun TemaKarti(t: Tema, secili: Boolean, tikla: () -> Unit) {
             }
         }
         Text(t.ad, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Metin, maxLines = 1)
+    }
+}
+
+// ---------------------------------------------------------------- Ortak parçalar
+
+@Composable
+private fun BaglantiSatiri(etiket: String, son: Boolean = false, tikla: () -> Unit) {
+    Column {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(onClick = tikla).padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(etiket, fontSize = 16.sp, color = Metin)
+            Text("›", fontSize = 22.sp, color = Color(0xFF5B6470))
+        }
+        if (!son) Box(Modifier.fillMaxWidth().padding(start = 16.dp).height(1.dp).background(Cizgi))
+    }
+}
+
+@Composable
+private fun UstCubuk(baslik: String, geriEtiket: String = "Ayarlar", geri: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+            "‹ $geriEtiket", fontSize = 16.sp, fontWeight = FontWeight.Medium, color = Lacivert,
+            modifier = Modifier.clickable(onClick = geri).padding(vertical = 10.dp),
+        )
+        Text(baslik, fontSize = 28.sp, fontWeight = FontWeight.Bold, color = Metin)
+    }
+}
+
+@Composable
+private fun SecimSatiri(secenekler: List<Pair<String, String>>, secili: String, sec: (String) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color(0xFFE2E5EA)).padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        secenekler.forEach { (id, ad) ->
+            val on = secili == id
+            Box(
+                Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(10.dp))
+                    .background(if (on) Color.White else Color.Transparent)
+                    .clickable { sec(id) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(ad, fontSize = 14.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium, color = Metin)
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- Pano ayarları
+
+@Composable
+private fun PanoAyarEkrani(ayarlar: Ayarlar, geri: () -> Unit, git: (String) -> Unit) {
+    val ctx = LocalContext.current
+    var sure by remember { mutableStateOf(ayarlar.panoSure) }
+    var temizlendi by remember { mutableStateOf(false) }
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        item { UstCubuk("Pano", geri = geri) }
+        item {
+            Kart {
+                AnahtarSatiri(
+                    "Pano geçmişi", ayarlar.panoGecmisi,
+                    aciklama = "Kopyaladıklarınız klavyedeki Pano panelinde listelenir.",
+                ) { ayarlar.panoGecmisi = it }
+                AnahtarSatiri(
+                    "Hassas metinleri kaydetme", ayarlar.hassasKaydetme, son = true,
+                    aciklama = "Şifre ve banka uygulamalarından kopyalananlar geçmişe alınmaz.",
+                ) { ayarlar.hassasKaydetme = it }
+            }
+        }
+        item { Baslik("OTOMATİK SİLME") }
+        item {
+            SecimSatiri(listOf("15d" to "15 dk", "1s" to "1 saat", "1g" to "1 gün", "yok" to "Silme"), sure) {
+                sure = it; ayarlar.panoSure = it
+            }
+        }
+        item { Text("Sabitlenen metinler hiçbir zaman otomatik silinmez.", fontSize = 13.sp, color = Color(0xFF5B6470)) }
+        item { Kart { BaglantiSatiri("Kısayollar", son = true) { git("kisayollar") } } }
+        item {
+            Box(
+                Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(16.dp)).background(Color.White)
+                    .clickable { PanoDeposu.temizle(ctx); temizlendi = true },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    if (temizlendi) "Pano geçmişi temizlendi" else "Pano geçmişini temizle",
+                    fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFB42318),
+                )
+            }
+        }
+        item {
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color(0xFFE3EDF2)).padding(16.dp)) {
+                Text(
+                    "Pano geçmişi yalnızca bu telefonda tutulur. Klavyenin internet izni yoktur, hiçbir şey dışarı gönderilmez.",
+                    fontSize = 14.sp, color = Color(0xFF0E2B3A),
+                )
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- Kısayollar
+
+@Composable
+private fun KisayollarEkrani(geri: () -> Unit) {
+    val ctx = LocalContext.current
+    var liste by remember { mutableStateOf(KisayolDeposu.liste(ctx)) }
+    var duzenlenen by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var yeniAcik by remember { mutableStateOf(false) }
+
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        item { UstCubuk("Kısayollar", geri = geri) }
+        item {
+            Text(
+                "Kısayolu yazdığınızda öneri şeridinde uzun metin çıkar; dokununca ya da boşluğa basınca yerine yazılır.",
+                fontSize = 14.sp, color = Soluk,
+            )
+        }
+        if (liste.isEmpty()) {
+            item {
+                Text("Henüz kısayol yok. Örneğin \"ev11\" yazınca adresinizin çıkmasını sağlayabilirsiniz.", fontSize = 14.sp, color = Color(0xFF5B6470))
+            }
+        }
+        items(liste) { (kisa, uzun) ->
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color.White)
+                    .clickable { duzenlenen = kisa to uzun }.padding(14.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        "⚡ $kisa", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Lacivert,
+                        modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(Color(0xFFE3EDF2)).padding(horizontal = 9.dp, vertical = 3.dp),
+                    )
+                    Text(uzun, fontSize = 15.sp, color = Color(0xFF3D4450))
+                }
+                Text("Düzenle", fontSize = 14.sp, color = Lacivert)
+            }
+        }
+        item {
+            AnaDugme("+  Yeni kısayol ekle") { yeniAcik = true }
+        }
+        item {
+            Text(
+                "Kısayollar yalnızca bu telefonda saklanır. Gizli modda da kullanılabilir.",
+                fontSize = 13.sp, color = Color(0xFF5B6470),
+            )
+        }
+    }
+
+    val d = duzenlenen
+    if (yeniAcik || d != null) {
+        KisayolPenceresi(
+            ilk = d,
+            kapat = { yeniAcik = false; duzenlenen = null },
+            kaydet = { k, u ->
+                if (d != null && d.first != k.trim().lowercase(Sozluk.TR)) KisayolDeposu.sil(ctx, d.first)
+                KisayolDeposu.ekle(ctx, k, u)
+                liste = KisayolDeposu.liste(ctx)
+                yeniAcik = false; duzenlenen = null
+            },
+            sil = if (d != null) {
+                {
+                    KisayolDeposu.sil(ctx, d.first)
+                    liste = KisayolDeposu.liste(ctx)
+                    duzenlenen = null
+                }
+            } else null,
+        )
+    }
+}
+
+@Composable
+private fun KisayolPenceresi(ilk: Pair<String, String>?, kapat: () -> Unit, kaydet: (String, String) -> Unit, sil: (() -> Unit)?) {
+    var kisa by remember { mutableStateOf(ilk?.first ?: "") }
+    var uzun by remember { mutableStateOf(ilk?.second ?: "") }
+    AlertDialog(
+        onDismissRequest = kapat,
+        title = { Text(if (ilk == null) "Yeni kısayol" else "Kısayolu düzenle") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = kisa, onValueChange = { kisa = it.replace(" ", "") },
+                    label = { Text("Kısayol (ör. ev11)") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = uzun, onValueChange = { uzun = it },
+                    label = { Text("Yazılacak metin") }, modifier = Modifier.fillMaxWidth().heightIn(min = 96.dp),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { kaydet(kisa, uzun) }, enabled = kisa.isNotBlank() && uzun.isNotBlank()) { Text("Kaydet") }
+        },
+        dismissButton = {
+            Row {
+                if (sil != null) TextButton(onClick = sil) { Text("Sil", color = Color(0xFFB42318)) }
+                TextButton(onClick = kapat) { Text("Vazgeç") }
+            }
+        },
+    )
+}
+
+// ---------------------------------------------------------------- Kişisel sözlük
+
+@Composable
+private fun SozlukEkrani(geri: () -> Unit) {
+    val ctx = LocalContext.current
+    var hazir by remember { mutableStateOf(Sozluk.hazir) }
+    var liste by remember { mutableStateOf(if (Sozluk.hazir) Sozluk.kisiselListe() else emptyList()) }
+    var arama by remember { mutableStateOf("") }
+    var filtre by remember { mutableStateOf("hepsi") }
+    var ekleAcik by remember { mutableStateOf(false) }
+    var onay by remember { mutableStateOf(false) }
+
+    if (!hazir) {
+        remember {
+            Thread {
+                Sozluk.yukle(ctx.applicationContext)
+                liste = Sozluk.kisiselListe()
+                hazir = true
+            }.start()
+            0
+        }
+    }
+    fun yenile() {
+        liste = Sozluk.kisiselListe()
+        Thread { Sozluk.kaydet(ctx.applicationContext) }.start()
+    }
+
+    val gorunen = liste.filter { (k, n) ->
+        (arama.isBlank() || k.contains(arama.trim().lowercase(Sozluk.TR))) &&
+            when (filtre) {
+                "ogrenilen" -> n < Sozluk.ELLE_EKLENDI
+                "eklenen" -> n >= Sozluk.ELLE_EKLENDI
+                else -> true
+            }
+    }
+
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item { UstCubuk("Kişisel Sözlük", geri = geri) }
+        item {
+            Text("Klavyenin öğrendiği ve sizin eklediğiniz kelimeler. Yalnızca bu telefonda.", fontSize = 14.sp, color = Soluk)
+        }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = arama, onValueChange = { arama = it }, singleLine = true,
+                    placeholder = { Text("Kelime ara") }, modifier = Modifier.weight(1f),
+                )
+                Button(
+                    onClick = { ekleAcik = true },
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Lacivert),
+                    modifier = Modifier.height(54.dp),
+                ) { Text("Ekle") }
+            }
+        }
+        item {
+            SecimSatiri(listOf("hepsi" to "Hepsi", "ogrenilen" to "Öğrenilen", "eklenen" to "Eklenen"), filtre) { filtre = it }
+        }
+        if (!hazir) {
+            item { Text("Yükleniyor…", color = Color(0xFF5B6470)) }
+        } else if (gorunen.isEmpty()) {
+            item {
+                Text(
+                    if (liste.isEmpty()) "Henüz kelime yok. Sözlükte olmayan bir kelimeyi iki kez yazdığınızda klavye onu öğrenir." else "Eşleşen kelime yok.",
+                    fontSize = 14.sp, color = Color(0xFF5B6470),
+                )
+            }
+        } else {
+            item {
+                Kart {
+                    gorunen.forEachIndexed { i, (k, n) ->
+                        Column {
+                            Row(
+                                Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 16.dp, end = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(k, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = Metin)
+                                    Text(
+                                        if (n >= Sozluk.ELLE_EKLENDI) "Siz eklediniz" else "Öğrenildi · $n kez yazıldı",
+                                        fontSize = 12.sp, color = Color(0xFF5B6470),
+                                    )
+                                }
+                                TextButton(onClick = { Sozluk.unut(k); yenile() }) { Text("Sil", color = Color(0xFFB42318)) }
+                            }
+                            if (i < gorunen.size - 1) Box(Modifier.fillMaxWidth().padding(start = 16.dp).height(1.dp).background(Cizgi))
+                        }
+                    }
+                }
+            }
+        }
+        item {
+            Box(
+                Modifier.fillMaxWidth().height(50.dp).clip(RoundedCornerShape(16.dp)).background(Color.White)
+                    .clickable { onay = true },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("Öğrenilen tüm kelimeleri unut", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFB42318))
+            }
+        }
+        item { Spacer(Modifier.height(30.dp)) }
+    }
+
+    if (ekleAcik) {
+        var yeni by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { ekleAcik = false },
+            title = { Text("Kelime ekle") },
+            text = {
+                OutlinedTextField(value = yeni, onValueChange = { yeni = it.trim() }, singleLine = true, label = { Text("Kelime") })
+            },
+            confirmButton = {
+                TextButton(onClick = { Sozluk.elleEkle(yeni); yenile(); ekleAcik = false }, enabled = yeni.isNotBlank() && hazir) { Text("Ekle") }
+            },
+            dismissButton = { TextButton(onClick = { ekleAcik = false }) { Text("Vazgeç") } },
+        )
+    }
+    if (onay) {
+        AlertDialog(
+            onDismissRequest = { onay = false },
+            title = { Text("Emin misiniz?") },
+            text = { Text("Klavyenin öğrendiği kelimeler silinir. Sizin elle eklediğiniz kelimeler kalır.") },
+            confirmButton = {
+                TextButton(onClick = { Sozluk.ogrenilenleriUnut(); yenile(); onay = false }) { Text("Unut", color = Color(0xFFB42318)) }
+            },
+            dismissButton = { TextButton(onClick = { onay = false }) { Text("Vazgeç") } },
+        )
     }
 }

@@ -2,7 +2,7 @@ package com.kb.klavye
 
 enum class Sayfa { HARF, SEMBOL1, SEMBOL2, SAYI, TELEFON, TARIH }
 
-enum class TusTuru { HARF, SHIFT, SIL, ENTER, BOSLUK, SAYFA }
+enum class TusTuru { HARF, SHIFT, SIL, ENTER, BOSLUK, SAYFA, EMOJI }
 
 enum class Shift { KUCUK, TEK, KILIT }
 
@@ -73,11 +73,12 @@ object Duzen {
     }
 
     private fun altSatir(solEtiket: String, solHedef: Sayfa): List<Tus> = listOf(
-        Tus(solEtiket, TusTuru.SAYFA, agirlik = 1.6f, hedef = solHedef),
+        Tus(solEtiket, TusTuru.SAYFA, agirlik = 1.5f, hedef = solHedef),
+        Tus("", TusTuru.EMOJI, agirlik = 1f),
         Tus(",", agirlik = 1f, secenekler = listOf(",", ";", ":")),
-        Tus("Türkçe", TusTuru.BOSLUK, deger = " ", agirlik = 5f),
+        Tus("Türkçe", TusTuru.BOSLUK, deger = " ", agirlik = 4.4f),
         Tus(".", agirlik = 1f, secenekler = noktaSecenekleri),
-        Tus("", TusTuru.ENTER, agirlik = 1.6f),
+        Tus("", TusTuru.ENTER, agirlik = 1.5f),
     )
 
     private fun harfSayfasi(rakamSatiri: Boolean): List<List<Tus>> {
