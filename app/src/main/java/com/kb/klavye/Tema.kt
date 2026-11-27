@@ -61,8 +61,8 @@ data class Tema(
         )
         val CAM = Tema(
             "cam", "Açık cam",
-            zemin = c(0xFF9DBACB), tus = c(0x8CFFFFFF), yazi = c(0xFF0E2B3A),
-            ozel = c(0x47FFFFFF), ozelYazi = c(0xFF0E2B3A),
+            zemin = c(0xFF9DBACB), tus = c(0xC7FFFFFF), yazi = c(0xFF0E2B3A),
+            ozel = c(0x6BFFFFFF), ozelYazi = c(0xFF0E2B3A),
             vurgu = c(0xE60E4464), vurguYazi = c(0xFFFFFFFF),
             golge = c(0x290E2B3A), serit = c(0xFF0E2B3A), ayrac = c(0x380E2B3A),
             ipucu = c(0xFF2E4A5A), balon = c(0xF5FAFCFD), basili = c(0x40FFFFFF),

@@ -4,6 +4,7 @@ import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
 import android.inputmethodservice.InputMethodService
 import android.media.AudioManager
 import android.os.Build
@@ -11,6 +12,8 @@ import android.text.InputType
 import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import android.view.View
+import android.view.WindowInsetsController
+import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 
@@ -110,6 +113,7 @@ class KbServis : InputMethodService(), KlavyeView.Dinleyici {
         gizli = ayarlar.gizliMod || alanGizli
 
         v.tema = Tema.bul(ayarlar.etkinTema())
+        gezinmeCubugunuBoya(v.tema)
         v.ipuclari = ayarlar.ipuclari
         v.uzunBasmaMs = ayarlar.uzunBasmaMs
         v.imlecAcik = ayarlar.imlecKaydirma
@@ -504,9 +508,37 @@ class KbServis : InputMethodService(), KlavyeView.Dinleyici {
                 val yeni = liste[(simdiki + 1) % liste.size]
                 ayarlar.tema = yeni.kimlik
                 v.tema = yeni
+                gezinmeCubugunuBoya(yeni)
             }
             "kisayol" -> { v.aracAcik = false; uygulamayiAc("kisayollar") }
             "ayarlar" -> { v.aracAcik = false; uygulamayiAc(null) }
+        }
+    }
+
+    /** Klavyenin altındaki Android gezinme çubuğunu klavyenin alt rengine boyar; simgeleri zemine göre açık/koyu yapar. */
+    private fun gezinmeCubugunuBoya(t: Tema) {
+        val w = window?.window ?: return
+        val renk = if (t.gorselli) t.gradAlt else t.zemin
+        runCatching {
+            w.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
+            @Suppress("DEPRECATION")
+            w.clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION)
+            @Suppress("DEPRECATION")
+            w.navigationBarColor = renk
+            val acik = Color.luminance(renk) > 0.5f
+            if (Build.VERSION.SDK_INT >= 30) {
+                w.insetsController?.setSystemBarsAppearance(
+                    if (acik) WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS else 0,
+                    WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS,
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                val dv = w.decorView
+                @Suppress("DEPRECATION")
+                val bayrak = View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+                @Suppress("DEPRECATION")
+                dv.systemUiVisibility = if (acik) dv.systemUiVisibility or bayrak else dv.systemUiVisibility and bayrak.inv()
+            }
         }
     }
 
