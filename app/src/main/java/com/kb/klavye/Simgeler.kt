@@ -1,215 +1,210 @@
 package com.kb.klavye
 
 import android.graphics.Canvas
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
+import androidx.core.graphics.PathParser
 
 /**
- * Klavyede kullanılan çizgi simgeleri. Hepsi 24 birimlik bir kutuda tanımlıdır,
- * [boyut] piksele ölçeklenip (cx, cy) merkezine çizilir.
+ * Klavyede kullanılan çizgi simgeleri, Minik Sofra ikon setinin çizgi diliyle:
+ * 24 birimlik kutuda 1.2 birim kalınlık, düz kesik uçlar, sivri köşeler,
+ * yer yer birbirine değmeyen parçalar ve 1.6 birimlik kare noktalar.
+ * Çizimler SVG yol verisi olarak tutulur, [boyut] piksele ölçeklenip (cx, cy) merkezine çizilir.
  */
 class Simgeler(private val d: Float) {
     private val cizgi = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeCap = Paint.Cap.ROUND
-        strokeJoin = Paint.Join.ROUND
+        strokeCap = Paint.Cap.BUTT
+        strokeJoin = Paint.Join.MITER
+        strokeMiter = 4f
     }
     private val dolgu = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val yol = Path()
+    private val matris = Matrix()
 
     private var cx = 0f
     private var cy = 0f
     private var s = 1f
 
-    /** Çizgi kalınlığı çarpanı; araç çubuğu gibi yerlerde ince çizim için 1'in altına çekilir. */
+    /** Çizgi kalınlığı çarpanı (1 = setin kendi kalınlığı). */
     var incelik = 1f
 
-    private fun hazirla(c: Float, y: Float, boyut: Float, renk: Int, kalinlik: Float = 2f) {
+    private fun hazirla(c: Float, y: Float, boyut: Float, renk: Int) {
         cx = c; cy = y; s = boyut / 24f
         cizgi.color = renk
-        cizgi.strokeWidth = kalinlik * incelik * d * (boyut / (22f * d)).coerceIn(0.7f, 1.3f)
+        cizgi.strokeWidth = maxOf(1f, 1.2f * s * incelik)
         dolgu.color = renk
+        matris.setScale(s, s)
+        matris.postTranslate(cx - 12f * s, cy - 12f * s)
     }
 
     private fun X(x: Float) = cx + (x - 12f) * s
     private fun Y(y: Float) = cy + (y - 12f) * s
 
-    private fun cokgen(vararg n: Float, kapali: Boolean = true): Path {
-        yol.reset()
-        var i = 0
-        while (i < n.size) {
-            if (i == 0) yol.moveTo(X(n[i]), Y(n[i + 1])) else yol.lineTo(X(n[i]), Y(n[i + 1]))
-            i += 2
+    // SVG yolları bir kez çözümlenip saklanır.
+    private val onbellek = HashMap<String, Path>()
+    private fun cozumle(veri: String): Path = onbellek.getOrPut(veri) { PathParser.createPathFromPathData(veri) }
+
+    /** SVG yol verisini çizgi olarak çizer. */
+    private fun c(k: Canvas, veri: String) {
+        yol.set(cozumle(veri))
+        yol.transform(matris)
+        k.drawPath(yol, cizgi)
+    }
+
+    /** SVG yol verisini dolu olarak çizer. */
+    private fun f(k: Canvas, veri: String) {
+        yol.set(cozumle(veri))
+        yol.transform(matris)
+        k.drawPath(yol, dolgu)
+    }
+
+    private fun daire(k: Canvas, x: Float, y: Float, r: Float) = k.drawCircle(X(x), Y(y), r * s, cizgi)
+
+    private fun kutu(k: Canvas, x: Float, y: Float, g: Float, h: Float, r: Float) =
+        k.drawRoundRect(X(x), Y(y), X(x + g), Y(y + h), r * s, r * s, cizgi)
+
+    /** 1.6 birimlik kare nokta (sol üst köşesi x, y). */
+    private fun nokta(k: Canvas, x: Float, y: Float) = k.drawRect(X(x), Y(y), X(x + 1.6f), Y(y + 1.6f), dolgu)
+
+    // ------------------------------------------------------------------ Tuşlar
+
+    private val SHIFT_OK = "M8.5 18.3v-7H4.3L12 3.1l7.7 8.2h-4.2v7Z"
+
+    /** Boş ok: küçük harf. Dolu ok: tek büyük harf. Dolu ok + dolu taban: büyük harf kilidi. */
+    fun shift(k: Canvas, x: Float, y: Float, boyut: Float, renk: Int, dolu: Boolean, kilit: Boolean) {
+        hazirla(x, y, boyut, renk)
+        if (dolu || kilit) f(k, SHIFT_OK)
+        c(k, SHIFT_OK)
+        if (kilit) k.drawRect(X(8.5f), Y(20.3f), X(15.5f), Y(22.9f), dolgu)
+        else c(k, "M8.5 20.6h7M8.5 22.6h7")
+    }
+
+    fun sil(k: Canvas, x: Float, y: Float, boyut: Float, renk: Int) {
+        hazirla(x, y, boyut, renk)
+        c(k, "M21 5H9.2L3 12l6.2 7H21Z")
+        c(k, "M11.6 9.4l5.2 5.2M16.8 9.4l-1.9 1.9M13.5 12.5l-1.9 1.9")
+    }
+
+    fun enter(k: Canvas, x: Float, y: Float, boyut: Float, renk: Int) {
+        hazirla(x, y, boyut, renk)
+        c(k, "M20.5 4v8a3 3 0 0 1-3 3H8")
+        c(k, "M9.5 10.5 5 15l4.5 4.5")
+    }
+
+    fun bosluk(k: Canvas, x: Float, y: Float, boyut: Float, renk: Int) {
+        hazirla(x, y, boyut, renk)
+        c(k, "M4 9.5V14h16V9.5")
+    }
+
+    fun emoji(k: Canvas, x: Float, y: Float, boyut: Float, renk: Int) {
+        hazirla(x, y, boyut, renk)
+        c(k, "M18.4 5.6A9 9 0 1 0 21 12")
+        c(k, "M8.3 14.6a4.4 4.4 0 0 0 7.4 0")
+        nokta(k, 8.2f, 8.6f)
+        nokta(k, 14.2f, 8.6f)
+    }
+
+    // ------------------------------------------------------------------ Araç çubuğu
+
+    fun kapat(k: Canvas, x: Float, y: Float, boyut: Float, renk: Int) {
+        hazirla(x, y, boyut, renk)
+        c(k, "M5 19 19 5M5 5l5.6 5.6M13.4 13.4 19 19")
+    }
+
+    fun pano(k: Canvas, x: Float, y: Float, boyut: Float, renk: Int) {
+        hazirla(x, y, boyut, renk)
+        c(k, "M8 4.5h-.5A2.5 2.5 0 0 0 5 7v11.5A2.5 2.5 0 0 0 7.5 21h9a2.5 2.5 0 0 0 2.5-2.5V7a2.5 2.5 0 0 0-2.5-2.5H16")
+        c(k, "M9.5 2.8h5v3.4h-5z")
+        c(k, "M8.5 11h7M8.5 15h4")
+    }
+
+    fun simsek(k: Canvas, x: Float, y: Float, boyut: Float, renk: Int, dolu: Boolean = false) {
+        hazirla(x, y, boyut, renk)
+        if (dolu) {
+            f(k, "M13 3 5 14h6l-1 7 8-11h-6z")
+        } else {
+            c(k, "M13.2 2.5 5.5 13h5.6")
+            c(k, "M10.8 21.5 18.5 11h-5.6l.7-4.6")
         }
-        if (kapali) yol.close()
-        return yol
     }
 
-    private fun cizgiCek(c: Canvas, x1: Float, y1: Float, x2: Float, y2: Float) =
-        c.drawLine(X(x1), Y(y1), X(x2), Y(y2), cizgi)
-
-    fun shift(c: Canvas, x: Float, y: Float, boyut: Float, renk: Int, dolu: Boolean, kilit: Boolean) {
-        hazirla(x, y - if (kilit) 2f * d else 0f, boyut, renk)
-        val p = cokgen(12f, 4f, 4f, 12f, 8.5f, 12f, 8.5f, 19f, 15.5f, 19f, 15.5f, 12f, 20f, 12f)
-        if (dolu) c.drawPath(p, dolgu)
-        c.drawPath(p, cizgi)
-        if (kilit) {
-            cizgi.strokeWidth = 2.5f * d
-            cizgiCek(c, 8f, 23.5f, 16f, 23.5f)
-        }
-    }
-
-    fun sil(c: Canvas, x: Float, y: Float, boyut: Float, renk: Int) {
+    fun maske(k: Canvas, x: Float, y: Float, boyut: Float, renk: Int) {
         hazirla(x, y, boyut, renk)
-        c.drawPath(cokgen(21f, 5f, 9f, 5f, 3f, 12f, 9f, 19f, 21f, 19f), cizgi)
-        cizgiCek(c, 12f, 9f, 18f, 15f)
-        cizgiCek(c, 18f, 9f, 12f, 15f)
+        c(k, "M2.5 10.5h19")
+        c(k, "M5.6 8.3 7.3 3.8h9.4l1.7 4.5")
+        daire(k, 7f, 16.2f, 3.2f)
+        daire(k, 17f, 16.2f, 3.2f)
+        c(k, "M10.6 15.8h2.8")
     }
 
-    fun enter(c: Canvas, x: Float, y: Float, boyut: Float, renk: Int) {
-        hazirla(x, y, boyut, renk, 2.2f)
-        yol.reset()
-        yol.moveTo(X(20f), Y(5f)); yol.lineTo(X(20f), Y(12f))
-        yol.quadTo(X(20f), Y(15f), X(17f), Y(15f)); yol.lineTo(X(5f), Y(15f))
-        c.drawPath(yol, cizgi)
-        c.drawPath(cokgen(9f, 11f, 5f, 15f, 9f, 19f, kapali = false), cizgi)
-    }
-
-    fun bosluk(c: Canvas, x: Float, y: Float, boyut: Float, renk: Int) {
+    fun klavyeModu(k: Canvas, x: Float, y: Float, boyut: Float, renk: Int) {
         hazirla(x, y, boyut, renk)
-        c.drawPath(cokgen(4f, 10f, 4f, 14f, 20f, 14f, 20f, 10f, kapali = false), cizgi)
+        kutu(k, 2.5f, 5.5f, 19f, 13f, 2.5f)
+        nokta(k, 6.2f, 8.7f); nokta(k, 9.6f, 8.7f); nokta(k, 13f, 8.7f); nokta(k, 16.4f, 8.7f)
+        c(k, "M8 15h8")
     }
 
-    fun emoji(c: Canvas, x: Float, y: Float, boyut: Float, renk: Int) {
+    fun tema(k: Canvas, x: Float, y: Float, boyut: Float, renk: Int) {
         hazirla(x, y, boyut, renk)
-        c.drawCircle(X(12f), Y(12f), 9f * s, cizgi)
-        yol.reset()
-        yol.moveTo(X(8.5f), Y(14.5f)); yol.quadTo(X(12f), Y(18f), X(15.5f), Y(14.5f))
-        c.drawPath(yol, cizgi)
-        c.drawCircle(X(9f), Y(9.5f), 1.1f * s, dolgu)
-        c.drawCircle(X(15f), Y(9.5f), 1.1f * s, dolgu)
+        c(k, "M12 3C6.6 3 2.8 6.9 2.8 11.6 2.8 17 7 21 12.2 21c1.6 0 2.5-.9 2.5-2.1 0-1.1-.8-1.7-.8-2.7 0-1.2.9-2 2.1-2h1.7c2.2 0 3.5-1.5 3.5-3.6C21.2 6.6 17.2 3 12 3Z")
+        daire(k, 8.3f, 15.6f, 1.7f)
+        nokta(k, 5.8f, 9.6f); nokta(k, 9.3f, 6f); nokta(k, 13.9f, 5.8f); nokta(k, 17.4f, 8.6f)
     }
 
-    fun arti(c: Canvas, x: Float, y: Float, boyut: Float, renk: Int) {
+    fun ayarlar(k: Canvas, x: Float, y: Float, boyut: Float, renk: Int) {
         hazirla(x, y, boyut, renk)
-        cizgiCek(c, 12f, 5f, 12f, 19f)
-        cizgiCek(c, 5f, 12f, 19f, 12f)
+        c(k, "M3 7h10.5M17.5 7H21M3 17h3.5M10.5 17H21M15.5 4.2v5.6M8.5 14.2v5.6")
     }
 
-    fun kapat(c: Canvas, x: Float, y: Float, boyut: Float, renk: Int) {
+    // ------------------------------------------------------------------ Şerit ve paneller
+
+    fun arti(k: Canvas, x: Float, y: Float, boyut: Float, renk: Int) {
         hazirla(x, y, boyut, renk)
-        cizgiCek(c, 6f, 6f, 18f, 18f)
-        cizgiCek(c, 18f, 6f, 6f, 18f)
+        c(k, "M12 4.5v15M4.5 12h5.5M14 12h5.5")
     }
 
-    fun pano(c: Canvas, x: Float, y: Float, boyut: Float, renk: Int) {
+    fun geriAl(k: Canvas, x: Float, y: Float, boyut: Float, renk: Int) {
         hazirla(x, y, boyut, renk)
-        c.drawRoundRect(X(5f), Y(4f), X(19f), Y(21f), 2f * s, 2f * s, cizgi)
-        c.drawPath(cokgen(9f, 4.5f, 9f, 3f, 15f, 3f, 15f, 4.5f, kapali = false), cizgi)
-        cizgiCek(c, 9f, 10f, 15f, 10f)
-        cizgiCek(c, 9f, 14f, 13f, 14f)
+        c(k, "M8.5 4.5 4 9l4.5 4.5")
+        c(k, "M6.5 9h8a5.5 5.5 0 0 1 0 11H11")
     }
 
-    fun simsek(c: Canvas, x: Float, y: Float, boyut: Float, renk: Int, dolu: Boolean = false) {
+    fun raptiye(k: Canvas, x: Float, y: Float, boyut: Float, renk: Int, dolu: Boolean) {
         hazirla(x, y, boyut, renk)
-        val p = cokgen(13f, 3f, 5f, 14f, 11f, 14f, 10f, 21f, 18f, 10f, 12f, 10f)
-        if (dolu) c.drawPath(p, dolgu) else c.drawPath(p, cizgi)
+        c(k, "M8.5 3h7")
+        if (dolu) f(k, "M10 5.2 9.5 9 6 12.8h12L14.5 9 14 5.2Z")
+        c(k, "M10 5.2 9.5 9 6 12.8h12L14.5 9 14 5.2")
+        c(k, "M12 15v6.5")
     }
 
-    fun maske(c: Canvas, x: Float, y: Float, boyut: Float, renk: Int) {
-        hazirla(x, y, boyut, renk, 2.2f)
-        c.drawPath(cokgen(3f, 10f, 5.5f, 5f, 18.5f, 5f, 21f, 10f, kapali = false), cizgi)
-        c.drawCircle(X(7f), Y(15f), 3f * s, cizgi)
-        c.drawCircle(X(17f), Y(15f), 3f * s, cizgi)
-        cizgiCek(c, 10f, 15f, 14f, 15f)
-    }
-
-    fun tema(c: Canvas, x: Float, y: Float, boyut: Float, renk: Int) {
+    fun cop(k: Canvas, x: Float, y: Float, boyut: Float, renk: Int) {
         hazirla(x, y, boyut, renk)
-        yol.reset()
-        yol.moveTo(X(12f), Y(3f))
-        yol.cubicTo(X(6f), Y(3f), X(3f), Y(7.5f), X(3f), Y(12f))
-        yol.cubicTo(X(3f), Y(17f), X(7f), Y(21f), X(12f), Y(21f))
-        yol.cubicTo(X(13.5f), Y(21f), X(13.5f), Y(19f), X(13.5f), Y(18.5f))
-        yol.cubicTo(X(13.5f), Y(17f), X(14.5f), Y(16.5f), X(15.5f), Y(16.5f))
-        yol.lineTo(X(18f), Y(16.5f))
-        yol.cubicTo(X(20f), Y(16.5f), X(21f), Y(15f), X(21f), Y(13.5f))
-        yol.cubicTo(X(21f), Y(7.5f), X(17f), Y(3f), X(12f), Y(3f))
-        c.drawPath(yol, cizgi)
-        val nokta = if (incelik < 1f) 0.95f else 1.2f
-        c.drawCircle(X(7.5f), Y(11f), nokta * s, dolgu)
-        c.drawCircle(X(10f), Y(7.5f), nokta * s, dolgu)
-        c.drawCircle(X(14.5f), Y(7.5f), nokta * s, dolgu)
+        c(k, "M3 6h18M9 4V2.8h6V4M5.2 8l1.1 11.6A1.6 1.6 0 0 0 7.9 21h8.2a1.6 1.6 0 0 0 1.6-1.4L18.8 8M10 11v6.5M14 11v6.5")
     }
 
-    fun ayarlar(c: Canvas, x: Float, y: Float, boyut: Float, renk: Int) {
+    fun kilit(k: Canvas, x: Float, y: Float, boyut: Float, renk: Int) {
         hazirla(x, y, boyut, renk)
-        cizgiCek(c, 4f, 7f, 14f, 7f); cizgiCek(c, 18f, 7f, 20f, 7f)
-        cizgiCek(c, 4f, 17f, 8f, 17f); cizgiCek(c, 12f, 17f, 20f, 17f)
-        cizgiCek(c, 16f, 5f, 16f, 9f); cizgiCek(c, 10f, 15f, 10f, 19f)
+        kutu(k, 4.5f, 10.5f, 15f, 10.5f, 2.5f)
+        c(k, "M8 8.6V7.5a4 4 0 0 1 8 0v1.1")
+        nokta(k, 11.2f, 14.2f)
+        c(k, "M12 17.2v1.3")
     }
 
-    fun geriAl(c: Canvas, x: Float, y: Float, boyut: Float, renk: Int) {
+    fun ara(k: Canvas, x: Float, y: Float, boyut: Float, renk: Int) {
         hazirla(x, y, boyut, renk)
-        c.drawPath(cokgen(9f, 14f, 4f, 9f, 9f, 4f, kapali = false), cizgi)
-        yol.reset()
-        yol.moveTo(X(4f), Y(9f)); yol.lineTo(X(14f), Y(9f))
-        yol.quadTo(X(20f), Y(9f), X(20f), Y(15f))
-        yol.quadTo(X(20f), Y(21f), X(14f), Y(21f)); yol.lineTo(X(11f), Y(21f))
-        c.drawPath(yol, cizgi)
+        daire(k, 9.8f, 9.6f, 6.9f)
+        c(k, "M17 16.4l4.2 5")
     }
 
-    fun raptiye(c: Canvas, x: Float, y: Float, boyut: Float, renk: Int, dolu: Boolean) {
+    fun tamEkran(k: Canvas, x: Float, y: Float, boyut: Float, renk: Int) {
         hazirla(x, y, boyut, renk)
-        val p = cokgen(9f, 3f, 15f, 3f, 14f, 9f, 18f, 13f, 6f, 13f, 10f, 9f)
-        if (dolu) c.drawPath(p, dolgu)
-        c.drawPath(p, cizgi)
-        cizgiCek(c, 12f, 13f, 12f, 21f)
+        c(k, "M3.5 9V3.5H9M15 3.5h5.5V9M3.5 15v5.5H9M15 20.5h5.5V15")
     }
 
-    fun cop(c: Canvas, x: Float, y: Float, boyut: Float, renk: Int) {
+    fun ok(k: Canvas, x: Float, y: Float, boyut: Float, renk: Int, sola: Boolean) {
         hazirla(x, y, boyut, renk)
-        cizgiCek(c, 4f, 7f, 20f, 7f)
-        c.drawPath(cokgen(6f, 7f, 7f, 20f, 17f, 20f, 18f, 7f, kapali = false), cizgi)
-        c.drawPath(cokgen(9f, 7f, 9f, 4f, 15f, 4f, 15f, 7f, kapali = false), cizgi)
-        cizgiCek(c, 10f, 11f, 10f, 17f)
-        cizgiCek(c, 14f, 11f, 14f, 17f)
-    }
-
-    fun kilit(c: Canvas, x: Float, y: Float, boyut: Float, renk: Int) {
-        hazirla(x, y, boyut, renk)
-        c.drawRoundRect(X(5f), Y(11f), X(19f), Y(21f), 2f * s, 2f * s, cizgi)
-        yol.reset()
-        yol.moveTo(X(8f), Y(11f)); yol.lineTo(X(8f), Y(8f))
-        yol.quadTo(X(8f), Y(4f), X(12f), Y(4f))
-        yol.quadTo(X(16f), Y(4f), X(16f), Y(8f)); yol.lineTo(X(16f), Y(11f))
-        c.drawPath(yol, cizgi)
-    }
-
-    fun ara(c: Canvas, x: Float, y: Float, boyut: Float, renk: Int) {
-        hazirla(x, y, boyut, renk, 2.2f)
-        c.drawCircle(X(11f), Y(11f), 6f * s, cizgi)
-        cizgiCek(c, 16f, 16f, 20f, 20f)
-    }
-
-    fun tamEkran(c: Canvas, x: Float, y: Float, boyut: Float, renk: Int) {
-        hazirla(x, y, boyut, renk)
-        c.drawPath(cokgen(4f, 9f, 4f, 4f, 9f, 4f, kapali = false), cizgi)
-        c.drawPath(cokgen(15f, 4f, 20f, 4f, 20f, 9f, kapali = false), cizgi)
-        c.drawPath(cokgen(4f, 15f, 4f, 20f, 9f, 20f, kapali = false), cizgi)
-        c.drawPath(cokgen(15f, 20f, 20f, 20f, 20f, 15f, kapali = false), cizgi)
-    }
-
-    fun ok(c: Canvas, x: Float, y: Float, boyut: Float, renk: Int, sola: Boolean) {
-        hazirla(x, y, boyut, renk, 2.4f)
-        if (sola) c.drawPath(cokgen(15f, 6f, 9f, 12f, 15f, 18f, kapali = false), cizgi)
-        else c.drawPath(cokgen(9f, 6f, 15f, 12f, 9f, 18f, kapali = false), cizgi)
-    }
-
-    fun klavyeModu(c: Canvas, x: Float, y: Float, boyut: Float, renk: Int) {
-        hazirla(x, y, boyut, renk)
-        c.drawRoundRect(X(3f), Y(6f), X(21f), Y(18f), 2f * s, 2f * s, cizgi)
-        cizgiCek(c, 7f, 10f, 9f, 10f); cizgiCek(c, 11f, 10f, 13f, 10f); cizgiCek(c, 15f, 10f, 17f, 10f)
-        cizgiCek(c, 8f, 14f, 16f, 14f)
+        c(k, if (sola) "M15.5 4.5 8 12l7.5 7.5" else "M8.5 4.5 16 12l-7.5 7.5")
     }
 }

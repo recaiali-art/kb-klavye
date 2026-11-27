@@ -783,9 +783,9 @@ class KlavyeView(context: Context) : View(context) {
             val renk = if (etkin) t.vurguYazi else t.serit
             val cx = kutu.centerX()
             val s = 21f * d
-            simge.incelik = 0.62f
+            simge.incelik = 1f
             when (a) {
-                "kapat" -> simge.kapat(canvas, cx, orta, 18f * d, renk)
+                "kapat" -> simge.kapat(canvas, cx, orta, s, renk)
                 "pano" -> simge.pano(canvas, cx, orta, s, renk)
                 "kisayol" -> simge.simsek(canvas, cx, orta, s, renk)
                 "gizli" -> simge.maske(canvas, cx, orta, s, renk)

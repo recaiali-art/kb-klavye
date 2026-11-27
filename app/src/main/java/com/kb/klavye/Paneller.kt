@@ -184,7 +184,7 @@ class PanoPaneli(v: KlavyeView) : Panel(v) {
         val t = tema
 
         // Başlık çubuğu: geri, "Pano", ara, ayarlar
-        simge.incelik = 0.75f
+        simge.incelik = 1f
         val geri = RectF(2f * d, 4f * d, 46f * d, 46f * d)
         simge.ok(c, geri.centerX(), geri.centerY(), 22f * d, t.serit, sola = true)
         kutuEkle(geri) { v.dinleyici?.panelKapat() }
