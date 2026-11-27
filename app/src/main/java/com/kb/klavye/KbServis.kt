@@ -208,9 +208,62 @@ class KbServis : InputMethodService(), KlavyeView.Dinleyici {
         gorunum?.panoOnizleme = null
     }
 
+    private fun selam(): String {
+        val saat = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+        return when {
+            saat < 5 -> "İyi geceler"
+            saat < 11 -> "Günaydın"
+            saat < 17 -> "İyi günler"
+            saat < 22 -> "İyi akşamlar"
+            else -> "İyi geceler"
+        }
+    }
+
+    /** Yazı alanı tamamen boşsa: saate göre selam + en çok kullanılan ifadeler (toplam 3). */
+    private fun hazirIfadeler(): List<String> {
+        if (!ayarlar.ifadeOner || sifreAlani || adresAlani) return emptyList()
+        val ic = currentInputConnection ?: return emptyList()
+        val once = ic.getTextBeforeCursor(1, 0)?.toString() ?: ""
+        val sonra = ic.getTextAfterCursor(1, 0)?.toString() ?: ""
+        if (once.isNotEmpty() || sonra.isNotEmpty()) return emptyList()
+        val liste = ArrayList<String>()
+        if (ayarlar.saateGoreSelam) liste += selam()
+        val sayac = ayarlar.ifadeSayaclari
+        ayarlar.ifadeler.withIndex()
+            .sortedWith(compareByDescending<IndexedValue<String>> { sayac[it.value] ?: 0 }.thenBy { it.index })
+            .map { it.value }
+            .filter { a -> liste.none { it.equals(a, ignoreCase = true) } }
+            .take(3 - liste.size)
+            .forEach { liste += it }
+        return liste
+    }
+
+    private fun ifadeNormal(s: String) = s.trim().trimEnd('.', ',', '!', '?', ';', ':').lowercase(Sozluk.TR)
+
+    /** Mesaja liste dışından değil, listedeki bir ifadeyle başlanmışsa onu öne almak için sayar. */
+    private fun ifadeyiOgrenKontrol() {
+        if (!ayarlar.ifadeOgren || gizli || sifreAlani) return
+        val once = onceki(80)
+        if (once.isEmpty() || once.length >= 80) return
+        val n = ifadeNormal(once)
+        ayarlar.ifadeler.firstOrNull { ifadeNormal(it) == n }?.let { ayarlar.ifadeKullanildi(it) }
+    }
+
+    override fun ifadeSecildi(ifade: String) {
+        val ic = currentInputConnection ?: return
+        ic.commitText("$ifade ", 1)
+        if (ayarlar.ifadeOgren && !gizli && ayarlar.ifadeler.contains(ifade)) ayarlar.ifadeKullanildi(ifade)
+        otoBosluk = false
+        sonDuzeltme = null
+        gorunum?.let { if (it.shift == Shift.TEK) it.shift = Shift.KUCUK }
+        buyukHarfGuncelle()
+        onerileriGuncelle()
+    }
+
     private fun onerileriGuncelle() {
         val v = gorunum ?: return
         v.panoOnizleme = null
+        v.ifadeler = emptyList()
         if (v.sayfa == Sayfa.SEMBOL1 || v.sayfa == Sayfa.SEMBOL2) {
             v.onerileriGoster(emptyList())
             v.sonSembolleriGoster(if (ayarlar.sonSemboller) sembolGecmisi.toList() else emptyList())
@@ -230,7 +283,12 @@ class KbServis : InputMethodService(), KlavyeView.Dinleyici {
         }
         if (!oneriAcik || !harfKelime(k)) {
             v.onerileriGoster(emptyList())
-            v.panoOnizleme = panoOnizlemesi(k)
+            val pano = panoOnizlemesi(k)
+            v.panoOnizleme = pano
+            if (pano == null && k.isEmpty() && v.sayfa == Sayfa.HARF) {
+                v.ifadeIlkKalin = ayarlar.saateGoreSelam
+                v.ifadeler = hazirIfadeler()
+            }
             return
         }
         val tamam = Sozluk.tamamla(k, 4)
@@ -276,6 +334,7 @@ class KbServis : InputMethodService(), KlavyeView.Dinleyici {
         }
         val ic = currentInputConnection ?: return
         val v = gorunum ?: return
+        if (s == " " || (s.length == 1 && s[0] in ".,!?")) ifadeyiOgrenKontrol()
         val kelimeKarakteri = s.length == 1 && (s[0].isLetterOrDigit() || s[0] == '\'')
         if (kelimeKarakteri) {
             ic.commitText(s, 1)

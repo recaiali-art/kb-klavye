@@ -197,6 +197,35 @@ class Ayarlar(context: Context) {
         fun tema(): Tema = Tema.ozel(zemin, tus, vurgu, cam, kimlik, ad)
     }
 
+    // ------------------------------------------------------------ Hazır ifadeler
+    var ifadeOner: Boolean
+        get() = p.getBoolean("ifade_oner", true)
+        set(v) = p.edit().putBoolean("ifade_oner", v).apply()
+    var saateGoreSelam: Boolean
+        get() = p.getBoolean("ifade_selam", true)
+        set(v) = p.edit().putBoolean("ifade_selam", v).apply()
+    var ifadeOgren: Boolean
+        get() = p.getBoolean("ifade_ogren", true)
+        set(v) = p.edit().putBoolean("ifade_ogren", v).apply()
+
+    var ifadeler: List<String>
+        get() = p.getString("ifadeler", null)?.split('\u0001')?.filter { it.isNotBlank() } ?: VARSAYILAN_IFADELER
+        set(v) = p.edit().putString("ifadeler", v.joinToString("\u0001")).apply()
+
+    /** İfade → kaç kez kullanıldı. Yalnızca telefonda tutulur. */
+    var ifadeSayaclari: Map<String, Int>
+        get() = (p.getString("ifade_sayac", "") ?: "").split('\u0001').mapNotNull { s ->
+            val i = s.lastIndexOf('=')
+            if (i <= 0) null else s.substring(0, i) to (s.substring(i + 1).toIntOrNull() ?: 0)
+        }.toMap()
+        set(v) = p.edit().putString("ifade_sayac", v.entries.joinToString("\u0001") { "${it.key}=${it.value}" }).apply()
+
+    fun ifadeKullanildi(ifade: String) {
+        val m = ifadeSayaclari.toMutableMap()
+        m[ifade] = (m[ifade] ?: 0) + 1
+        ifadeSayaclari = m
+    }
+
     /** Kendi temaların listesi. Eski tek "Kendi temam" ayarı ilk okumada listeye taşınır. */
     var ozelTemalar: List<OzelTema>
         get() {
@@ -266,5 +295,6 @@ class Ayarlar(context: Context) {
 
     companion object {
         const val TEMA_OTO_CAM = "oto_cam"
+        val VARSAYILAN_IFADELER = listOf("Merhaba", "Teşekkürler", "Tamam, görüşürüz", "Kolay gelsin", "Hayırlı akşamlar")
     }
 }

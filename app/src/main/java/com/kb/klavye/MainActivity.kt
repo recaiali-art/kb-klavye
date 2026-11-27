@@ -107,6 +107,7 @@ class MainActivity : ComponentActivity() {
                         else when (ekran) {
                             "kisayollar" -> KisayollarEkrani(geri)
                             "sozluk" -> SozlukEkrani(geri)
+                            "ifadeler" -> IfadelerEkrani(Ayarlar(this@MainActivity), geri)
                             "pano" -> PanoAyarEkrani(Ayarlar(this@MainActivity), geri) { ekran = it }
                             "gorsel" -> GorselEkrani(Ayarlar(this@MainActivity), geri)
                             "yedek" -> YedekEkrani(geri)
@@ -336,6 +337,7 @@ private fun AyarlarEkrani(ayarlar: Ayarlar, git: (String) -> Unit) {
             Kart {
                 BaglantiSatiri("Kişisel sözlük") { git("sozluk") }
                 BaglantiSatiri("Kısayollar") { git("kisayollar") }
+                BaglantiSatiri("Hazır ifadeler") { git("ifadeler") }
                 BaglantiSatiri("Pano", son = true) { git("pano") }
             }
         }
@@ -625,6 +627,79 @@ private fun PanoAyarEkrani(ayarlar: Ayarlar, geri: () -> Unit, git: (String) -> 
 // ---------------------------------------------------------------- Kısayollar
 
 @Composable
+private fun IfadelerEkrani(ayarlar: Ayarlar, geri: () -> Unit) {
+    var liste by remember { mutableStateOf(ayarlar.ifadeler) }
+    var ekleAcik by remember { mutableStateOf(false) }
+    var yeni by remember { mutableStateOf("") }
+
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        item { UstCubuk("Hazır ifadeler", geri = geri) }
+        item {
+            Kart {
+                AnahtarSatiri("Boş alanda ifade öner", ayarlar.ifadeOner, aciklama = "Yazı alanı boşken şeritte 3 ifade gösterir.") { ayarlar.ifadeOner = it }
+                AnahtarSatiri("Saate göre selam", ayarlar.saateGoreSelam, aciklama = "Günaydın, İyi günler, İyi akşamlar, İyi geceler.") { ayarlar.saateGoreSelam = it }
+                AnahtarSatiri("Benden öğrensin", ayarlar.ifadeOgren, son = true, aciklama = "Mesaja en sık başladığınız ifadeleri öne alır. Gizli modda öğrenmez.") { ayarlar.ifadeOgren = it }
+            }
+        }
+        item { Baslik("İFADELERİM") }
+        item {
+            Kart {
+                liste.forEachIndexed { i, ifade ->
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(start = 16.dp, end = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(ifade, fontSize = 15.sp, color = Metin, modifier = Modifier.weight(1f))
+                        TextButton(onClick = {
+                            liste = liste.filterIndexed { j, _ -> j != i }
+                            ayarlar.ifadeler = liste
+                        }) { Text("Sil", color = Color(0xFFB42318), fontSize = 14.sp) }
+                    }
+                }
+                Text(
+                    "+ İfade ekle", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Lacivert,
+                    modifier = Modifier.fillMaxWidth().clickable { yeni = ""; ekleAcik = true }.padding(16.dp),
+                )
+            }
+        }
+        item {
+            Text(
+                "Hepsi yalnızca bu telefonda saklanır. Öğrenilenler Kişisel sözlük'teki \"Öğrendiklerimi unut\" ile silinir.",
+                fontSize = 13.sp, color = Color(0xFF5B6470),
+            )
+        }
+    }
+
+    if (ekleAcik) {
+        AlertDialog(
+            onDismissRequest = { ekleAcik = false },
+            title = { Text("İfade ekle") },
+            text = {
+                OutlinedTextField(
+                    value = yeni, onValueChange = { yeni = it.take(40) }, singleLine = true,
+                    placeholder = { Text("Örneğin: Hayırlı işler") },
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val s = yeni.trim()
+                    if (s.isNotEmpty() && liste.none { it.equals(s, ignoreCase = true) }) {
+                        liste = liste + s
+                        ayarlar.ifadeler = liste
+                    }
+                    ekleAcik = false
+                }) { Text("Ekle") }
+            },
+            dismissButton = { TextButton(onClick = { ekleAcik = false }) { Text("Vazgeç") } },
+        )
+    }
+}
+
+@Composable
 private fun KisayollarEkrani(geri: () -> Unit) {
     val ctx = LocalContext.current
     var liste by remember { mutableStateOf(KisayolDeposu.liste(ctx)) }
@@ -856,7 +931,7 @@ private fun SozlukEkrani(geri: () -> Unit) {
             title = { Text("Emin misiniz?") },
             text = { Text("Klavyenin öğrendiği kelimeler silinir. Sizin elle eklediğiniz kelimeler kalır.") },
             confirmButton = {
-                TextButton(onClick = { Sozluk.ogrenilenleriUnut(); yenile(); onay = false }) { Text("Unut", color = Color(0xFFB42318)) }
+                TextButton(onClick = { Sozluk.ogrenilenleriUnut(); Ayarlar(ctx).ifadeSayaclari = emptyMap(); yenile(); onay = false }) { Text("Unut", color = Color(0xFFB42318)) }
             },
             dismissButton = { TextButton(onClick = { onay = false }) { Text("Vazgeç") } },
         )

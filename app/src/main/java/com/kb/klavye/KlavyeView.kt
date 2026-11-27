@@ -48,6 +48,7 @@ class KlavyeView(context: Context) : View(context) {
         fun aramaKapat()
         fun panoSil(metin: String)
         fun panoOnizlemeKapat()
+        fun ifadeSecildi(ifade: String)
         fun panoAramaBaslat()
         fun panoAyarlari()
         fun modSecildi(mod: String)
@@ -152,6 +153,11 @@ class KlavyeView(context: Context) : View(context) {
     private var geriAlDuzeltilmis: String? = null
     private var sonSemboller: List<String> = emptyList()
     private var kisayolMetni: String? = null
+    /** Alan boşken şeritte gösterilen hazır ifadeler; ilki (selam) kalın yazılır. */
+    var ifadeler: List<String> = emptyList()
+        set(v) { field = v; invalidate() }
+    var ifadeIlkKalin = false
+
     /** Son kopyalanan metnin şeritteki önizlemesi; dokununca yapıştırılır. */
     var panoOnizleme: String? = null
         set(v) { field = v; invalidate() }
@@ -759,6 +765,27 @@ class KlavyeView(context: Context) : View(context) {
             simge.kapat(canvas, kapat.centerX(), orta, 18f * d, t.ipucu)
             kutuEkle(kutu) { dinleyici?.panoYapistir(onizleme) }
             kutuEkle(kapat) { dinleyici?.panoOnizlemeKapat() }
+            return
+        }
+        if (oneriler.isEmpty() && ifadeler.isNotEmpty()) {
+            yaziBoya.textSize = 15f * sp
+            yaziBoya.textAlign = Paint.Align.CENTER
+            var x = solG + 6f * d
+            ifadeler.forEachIndexed { i, ifade ->
+                val kalin = i == 0 && ifadeIlkKalin
+                yaziBoya.typeface = if (kalin) Yazilar.kalin else Yazilar.normal
+                val g = yaziBoya.measureText(ifade) + 28f * d
+                if (x + g > kw - 6f * d) return@forEachIndexed
+                val kutu = RectF(x, orta - 16f * d, x + g, orta + 16f * d)
+                boya.style = Paint.Style.FILL
+                boya.color = if (seritBasili == kutu) t.basili else t.tus
+                canvas.drawRoundRect(kutu, 16f * d, 16f * d, boya)
+                yaziBoya.color = t.yazi
+                canvas.drawText(ifade, kutu.centerX(), orta + 5f * d, yaziBoya)
+                kutuEkle(kutu) { dinleyici?.ifadeSecildi(ifade) }
+                x += g + 6f * d
+            }
+            yaziBoya.typeface = Yazilar.normal
             return
         }
         if (oneriler.isEmpty()) return
