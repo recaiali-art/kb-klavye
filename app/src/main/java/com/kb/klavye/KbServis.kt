@@ -50,6 +50,8 @@ class KbServis : InputMethodService(), KlavyeView.Dinleyici {
     private var emojiPaneli: EmojiPaneli? = null
     private var hassasUyari = false
     private var aramaMetni: String? = null
+    /** Açık arama kutusu panoda mı arıyor (değilse emojide). */
+    private var panoAramasi = false
 
     private var pano: ClipboardManager? = null
     private val panoDinleyici = ClipboardManager.OnPrimaryClipChangedListener { panoDegisti() }
@@ -76,6 +78,7 @@ class KbServis : InputMethodService(), KlavyeView.Dinleyici {
         val v = KlavyeView(this)
         v.dinleyici = this
         gorunum = v
+        v.altRenkDegisti = { gezinmeCubugunuBoya(v.tema) }
         panoPaneli = PanoPaneli(v)
         emojiPaneli = EmojiPaneli(v)
         return v
@@ -128,6 +131,7 @@ class KbServis : InputMethodService(), KlavyeView.Dinleyici {
         v.aracAcik = false
         v.panel = null
         aramaMetni = null
+        panoAramasi = false
         v.aramaGoster(null, emptyList())
         v.shift = Shift.KUCUK
         v.ayarla(anaSayfa, ayarlar.rakamSatiri, !Duzen.sayisalMi(anaSayfa))
@@ -246,7 +250,7 @@ class KbServis : InputMethodService(), KlavyeView.Dinleyici {
         if (ara != null) {
             when {
                 s == " " -> aramaGuncelle("$ara ")
-                s.length == 1 && s[0].isLetterOrDigit() -> aramaGuncelle(ara + s.lowercase(Sozluk.TR))
+                s.length == 1 && (s[0].isLetterOrDigit() || panoAramasi) -> aramaGuncelle(ara + s.lowercase(Sozluk.TR))
             }
             return
         }
@@ -525,8 +529,10 @@ class KbServis : InputMethodService(), KlavyeView.Dinleyici {
     /** Klavyenin altındaki Android gezinme çubuğunu klavyenin alt rengine boyar; simgeleri zemine göre açık/koyu yapar. */
     private fun gezinmeCubugunuBoya(t: Tema) {
         val w = window?.window ?: return
+        val v = gorunum
         val renk = when {
             ayarlar.mod == "yuzen" -> Color.TRANSPARENT
+            t.gorselli && v != null && v.gorselVar && v.altRenk != 0 -> v.altRenk
             t.gorselli -> t.gradAlt
             else -> t.zemin
         }
@@ -668,8 +674,33 @@ class KbServis : InputMethodService(), KlavyeView.Dinleyici {
     }
 
     override fun panoYapistir(metin: String) {
+        val v = gorunum
+        if (aramaMetni != null && v != null) {
+            aramaMetni = null
+            panoAramasi = false
+            v.aramaGoster(null, emptyList())
+            v.ayarla(anaSayfa, ayarlar.rakamSatiri, !Duzen.sayisalMi(anaSayfa))
+        }
         currentInputConnection?.commitText(metin, 1)
         panelKapat()
+    }
+
+    override fun panoSil(metin: String) {
+        PanoDeposu.sil(this, metin)
+        panoPaneliGuncelle()
+    }
+
+    override fun panoAyarlari() {
+        uygulamayiAc("pano")
+    }
+
+    override fun panoAramaBaslat() {
+        val v = gorunum ?: return
+        v.panel = null
+        v.ayarla(Sayfa.HARF, false, true)
+        v.shift = Shift.KUCUK
+        panoAramasi = true
+        aramaGuncelle("")
     }
 
     override fun panoSabitle(metin: String) {
@@ -729,11 +760,19 @@ class KbServis : InputMethodService(), KlavyeView.Dinleyici {
         v.panel = null
         v.ayarla(Sayfa.HARF, false, true)
         v.shift = Shift.KUCUK
+        panoAramasi = false
         aramaGuncelle("")
     }
 
     private fun aramaGuncelle(metin: String) {
         aramaMetni = metin
+        if (panoAramasi) {
+            val aranan = metin.trim()
+            val sonuclar = PanoDeposu.liste(this, ayarlar.panoSureMs).map { it.metin }
+                .filter { aranan.isEmpty() || it.lowercase(Sozluk.TR).contains(aranan) }
+            gorunum?.aramaGoster(metin, sonuclar, pano = true)
+            return
+        }
         val sonuc = Emojiler.ara(metin).map { e -> tonTercihleri()[e.ch] ?: e.ch }
         gorunum?.aramaGoster(metin, sonuc)
     }
@@ -743,6 +782,6 @@ class KbServis : InputMethodService(), KlavyeView.Dinleyici {
         aramaMetni = null
         v.aramaGoster(null, emptyList())
         v.ayarla(anaSayfa, ayarlar.rakamSatiri, !Duzen.sayisalMi(anaSayfa))
-        emojiAc()
+        if (panoAramasi) { panoAramasi = false; panoAc() } else emojiAc()
     }
 }

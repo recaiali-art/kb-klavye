@@ -107,98 +107,218 @@ class PanoPaneli(v: KlavyeView) : Panel(v) {
     var hassasUyari = false
     var sureMetni = "1 saat"
 
+    private class Oge(val etiket: String, val metin: String, val sabit: Boolean, val gercek: Boolean)
+
+    /** Son çizimde görünen kartlar (dokunma için): alan + metin. */
+    private val kartlar = ArrayList<Pair<RectF, String>>()
+    private var hedef: String? = null
+    private var hedefGen = 0f
+    private var yanaKaydirma = false
+    private var kaymaX = 0f
+    private var uzunBasildi = false
+    private val uzunBasma = Runnable {
+        val m = hedef
+        if (m != null && !yanaKaydirma && !kaydiriliyor) {
+            uzunBasildi = true
+            v.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+            v.dinleyici?.panoSabitle(m)
+        }
+    }
+
+    override fun dokun(e: MotionEvent) {
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                uzunBasildi = false; yanaKaydirma = false; kaymaX = 0f
+                val k = kartlar.firstOrNull { it.first.contains(e.x, e.y) }
+                hedef = k?.second
+                hedefGen = k?.first?.width() ?: 0f
+                if (hedef != null) v.postDelayed(uzunBasma, 450)
+                super.dokun(e)
+                v.invalidate()
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val dx = e.x - basX
+                if (yanaKaydirma) { kaymaX = dx; v.invalidate(); return }
+                if (hedef != null && !kaydiriliyor && !uzunBasildi && abs(dx) > 14f * d && abs(dx) > abs(e.y - basYPano) * 1.5f) {
+                    yanaKaydirma = true
+                    v.removeCallbacks(uzunBasma)
+                    kaymaX = dx
+                    v.invalidate()
+                    return
+                }
+                if (abs(dx) > 8f * d || abs(e.y - basYPano) > 8f * d) v.removeCallbacks(uzunBasma)
+                super.dokun(e)
+                if (kaydiriliyor && hedef != null) { hedef = null; v.invalidate() }
+            }
+            MotionEvent.ACTION_UP -> {
+                v.removeCallbacks(uzunBasma)
+                val m = hedef
+                when {
+                    yanaKaydirma -> if (m != null && abs(kaymaX) > hedefGen * 0.35f) v.dinleyici?.panoSil(m)
+                    uzunBasildi -> Unit
+                    else -> super.dokun(e)
+                }
+                birak()
+            }
+            MotionEvent.ACTION_CANCEL -> {
+                v.removeCallbacks(uzunBasma)
+                super.dokun(e)
+                birak()
+            }
+        }
+    }
+
+    private var basYPano = 0f
+    override fun basildi(x: Float, y: Float) { basYPano = y }
+
+    private fun birak() {
+        hedef = null; yanaKaydirma = false; kaymaX = 0f; uzunBasildi = false
+        v.invalidate()
+    }
+
     override fun ciz(c: Canvas) {
         kutular.clear()
+        kartlar.clear()
         val w = v.alanG
         val h = v.alanY
         val t = tema
-        // Üst çubuk
-        abcDugmesi(c, RectF(8f * d, 7f * d, 72f * d, 43f * d))
+
+        // Başlık çubuğu: geri, "Pano", ara, ayarlar
+        simge.incelik = 0.75f
+        val geri = RectF(2f * d, 4f * d, 46f * d, 46f * d)
+        simge.ok(c, geri.centerX(), geri.centerY(), 22f * d, t.serit, sola = true)
+        kutuEkle(geri) { v.dinleyici?.panelKapat() }
+        yazi.textAlign = Paint.Align.LEFT
         yazi.color = t.serit
-        yazi.textSize = 16f * sp
+        yazi.textSize = 18f * sp
         yazi.typeface = Yazilar.kalin
-        c.drawText("Pano", w / 2, 31f * d, yazi)
+        c.drawText("Pano", 50f * d, 32f * d, yazi)
         yazi.typeface = Yazilar.normal
-        val copKutu = RectF(w - 52f * d, 3f * d, w - 8f * d, 47f * d)
-        simge.cop(c, copKutu.centerX(), copKutu.centerY(), 22f * d, t.serit)
-        kutuEkle(copKutu) { v.dinleyici?.panoTemizle() }
+        val ayar = RectF(w - 48f * d, 4f * d, w - 4f * d, 46f * d)
+        simge.ayarlar(c, ayar.centerX(), ayar.centerY(), 22f * d, t.serit)
+        kutuEkle(ayar) { v.dinleyici?.panoAyarlari() }
+        val ara = RectF(w - 94f * d, 4f * d, w - 50f * d, 46f * d)
+        simge.ara(c, ara.centerX(), ara.centerY(), 22f * d, t.serit)
+        kutuEkle(ara) { v.dinleyici?.panoAramaBaslat() }
+        simge.incelik = 1f
 
         val ust = 50f * d
         c.save()
         c.clipRect(0f, ust, w, h)
         var y = ust + 4f * d - kaydirma
-        val sabitler = kayitlar.filter { it.sabit }
-        val digerleri = kayitlar.filter { !it.sabit }
-        if (kayitlar.isEmpty()) {
-            yazi.color = t.ipucu
-            yazi.textSize = 15f * sp
-            c.drawText("Kopyaladığınız metinler burada görünür.", w / 2, ust + 70f * d, yazi)
-            y += 100f * d
-        }
-        fun bolum(baslik: String, liste: List<PanoDeposu.Kayit>) {
-            if (liste.isEmpty()) return
-            yazi.textAlign = Paint.Align.LEFT
-            yazi.textSize = 12f * sp
-            yazi.typeface = Yazilar.kalin
-            yazi.color = t.serit
-            c.drawText(baslik, 14f * d, y + 15f * d, yazi)
-            yazi.typeface = Yazilar.normal
-            yazi.textAlign = Paint.Align.CENTER
-            y += 24f * d
-            for (k in liste) {
-                val kart = RectF(8f * d, y, w - 8f * d, y + 56f * d)
-                kartCiz(c, kart, 12f * d)
-                yazi.textAlign = Paint.Align.LEFT
-                yazi.color = t.yazi
-                yazi.textSize = 15f * sp
-                val tek = k.metin.replace('\n', ' ').trim()
-                c.drawText(sigdir(tek, kart.width() - 70f * d), kart.left + 14f * d, kart.top + 24f * d, yazi)
-                yazi.color = t.ipucu
-                yazi.textSize = 12f * sp
-                c.drawText(if (k.sabit) "Sabit" else zamanMetni(k.zaman), kart.left + 14f * d, kart.top + 44f * d, yazi)
-                yazi.textAlign = Paint.Align.CENTER
-                val pin = RectF(kart.right - 50f * d, kart.top + 6f * d, kart.right - 6f * d, kart.bottom - 6f * d)
-                simge.raptiye(c, pin.centerX(), pin.centerY(), 20f * d, if (k.sabit) t.vurgu else t.ipucu, k.sabit)
-                val metin = k.metin
-                gorunurseEkle(pin, ust, h) { v.dinleyici?.panoSabitle(metin) }
-                gorunurseEkle(RectF(kart.left, kart.top, pin.left, kart.bottom), ust, h) { v.dinleyici?.panoYapistir(metin) }
-                y += 64f * d
-            }
-        }
-        bolum("SABİTLENENLER", sabitler)
-        bolum("SON KOPYALANANLAR", digerleri)
+        val pad = 8f * d
+        val ara2 = 8f * d
+
         if (hassasUyari) {
-            val r = RectF(8f * d, y + 2f * d, w - 8f * d, y + 44f * d)
+            val r = RectF(pad, y, w - pad, y + 42f * d)
             cizgi.color = t.ipucu
             cizgi.strokeWidth = max(1f, d)
             cizgi.pathEffect = DashPathEffect(floatArrayOf(5f * d, 4f * d), 0f)
             c.drawRoundRect(r, 12f * d, 12f * d, cizgi)
             cizgi.pathEffect = null
             simge.kilit(c, r.left + 22f * d, r.centerY(), 18f * d, t.serit)
-            yazi.textAlign = Paint.Align.LEFT
             yazi.textSize = 14f * sp
             yazi.color = t.serit
             c.drawText(sigdir("Bir şifre kopyalandı, güvenlik için kaydedilmedi.", r.width() - 50f * d), r.left + 40f * d, r.centerY() + 5f * d, yazi)
-            yazi.textAlign = Paint.Align.CENTER
-            y += 52f * d
+            y += 50f * d
         }
-        yazi.textSize = 12f * sp
-        yazi.color = t.ipucu
-        c.drawText(if (sureMetni.isEmpty()) "Pano geçmişi otomatik silinmez." else "Sabitlenmeyenler $sureMetni sonra silinir.", w / 2, y + 16f * d, yazi)
-        y += 28f * d
+
+        // Kartlar: gerçek kayıtlar ya da boşken ipuçları
+        val ogeler = if (kayitlar.isEmpty()) listOf(
+            Oge("İpucu", "Kopyaladığınız metinler otomatik olarak burada görünür.", false, false),
+            Oge("İpucu", if (sureMetni.isEmpty()) "Önemli öğeleri sabitleyerek en üstte tutun."
+                else "$sureMetni sonra silinmemeleri için öğeleri sabitleyin.", false, false),
+            Oge("İpucu", "Silmek için bir öğeyi yana kaydırın.", false, false),
+            Oge("İpucu", "Sabitlemek ya da sabitlemeyi kaldırmak için öğeye uzun basın.", false, false),
+        ) else kayitlar.map { Oge(if (it.sabit) "Sabitlendi" else zamanMetni(it.zaman), it.metin, it.sabit, true) }
+
+        val sutunG = (w - 2 * pad - ara2) / 2
+        yazi.textSize = 14f * sp
+        val satirlar = ogeler.map { sar(it.metin, sutunG - 24f * d, 3) }
+        var i = 0
+        while (i < ogeler.size) {
+            val ikili = listOf(i, i + 1).filter { it < ogeler.size }
+            val yuk = ikili.maxOf { 44f * d + satirlar[it].size * 19f * d }
+            ikili.forEachIndexed { sira, j ->
+                val o = ogeler[j]
+                val x = pad + sira * (sutunG + ara2)
+                val r = RectF(x, y, x + sutunG, y + yuk)
+                val kayan = o.gercek && yanaKaydirma && hedef == o.metin
+                val kr = if (kayan) RectF(r.left + kaymaX, r.top, r.right + kaymaX, r.bottom) else r
+                val basili = o.gercek && !yanaKaydirma && hedef == o.metin
+                kartCiz(c, kr, 12f * d, if (basili) t.basili else t.tus)
+                yazi.textSize = 12f * sp
+                yazi.color = if (o.sabit) t.vurgu else t.ipucu
+                c.drawText(o.etiket, kr.left + 12f * d, kr.top + 22f * d, yazi)
+                if (o.sabit) simge.raptiye(c, kr.right - 18f * d, kr.top + 17f * d, 15f * d, t.vurgu, true)
+                yazi.textSize = 14f * sp
+                yazi.color = t.yazi
+                satirlar[j].forEachIndexed { n, s ->
+                    c.drawText(s, kr.left + 12f * d, kr.top + 43f * d + n * 19f * d, yazi)
+                }
+                if (o.gercek) {
+                    val metin = o.metin
+                    val gorunur = RectF(r.left, max(r.top, ust), r.right, min(r.bottom, h))
+                    if (gorunur.height() > 4f * d) {
+                        kartlar.add(Pair(gorunur, metin))
+                        kutuEkle(gorunur) { v.dinleyici?.panoYapistir(metin) }
+                    }
+                }
+            }
+            y += yuk + ara2
+            i += 2
+        }
+
+        if (kayitlar.isNotEmpty()) {
+            yazi.textAlign = Paint.Align.CENTER
+            yazi.textSize = 12f * sp
+            yazi.color = t.ipucu
+            c.drawText(
+                if (sureMetni.isEmpty()) "Sabitlemek için uzun basın, silmek için yana kaydırın."
+                else "Sabitlenmeyenler $sureMetni sonra silinir.",
+                w / 2, y + 12f * d, yazi,
+            )
+            y += 24f * d
+        }
+        yazi.textAlign = Paint.Align.CENTER
         c.restore()
         enFazlaKaydirma = max(0f, (y + kaydirma) - h)
     }
 
-    private fun gorunurseEkle(r: RectF, ust: Float, alt: Float, is_: () -> Unit) {
-        val k = RectF(r.left, max(r.top, ust), r.right, min(r.bottom, alt))
-        if (k.height() > 4f * d) kutuEkle(k, is_)
+    /** Metni verilen genişliğe sözcük sözcük sarar; en fazla [enFazla] satır, sonuncusu gerekirse "…" ile biter. */
+    private fun sar(s: String, gen: Float, enFazla: Int): List<String> {
+        val sonuc = ArrayList<String>()
+        val kel = ArrayDeque(s.replace('\n', ' ').trim().split(Regex("\\s+")).filter { it.isNotEmpty() })
+        var cur = ""
+        while (kel.isNotEmpty()) {
+            if (sonuc.size == enFazla - 1) {
+                val kalan = (if (cur.isEmpty()) "" else "$cur ") + kel.joinToString(" ")
+                sonuc.add(sigdir(kalan, gen))
+                return sonuc
+            }
+            val k = kel.first()
+            val aday = if (cur.isEmpty()) k else "$cur $k"
+            when {
+                yazi.measureText(aday) <= gen -> { cur = aday; kel.removeFirst() }
+                cur.isEmpty() -> {
+                    var n = k.length
+                    while (n > 1 && yazi.measureText(k.substring(0, n)) > gen) n--
+                    sonuc.add(k.substring(0, n))
+                    kel.removeFirst()
+                    if (n < k.length) kel.addFirst(k.substring(n))
+                }
+                else -> { sonuc.add(cur); cur = "" }
+            }
+        }
+        if (cur.isNotEmpty()) sonuc.add(cur)
+        if (sonuc.isEmpty()) sonuc.add("")
+        return sonuc
     }
 
     private fun zamanMetni(z: Long): String {
         val dk = ((System.currentTimeMillis() - z) / 60000L).toInt()
         return when {
-            dk < 1 -> "şimdi"
+            dk < 1 -> "Şimdi"
             dk < 60 -> "$dk dk önce"
             dk < 60 * 24 -> "${dk / 60} sa önce"
             else -> "${dk / (60 * 24)} gün önce"

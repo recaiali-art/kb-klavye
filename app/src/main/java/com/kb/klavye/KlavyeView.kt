@@ -46,6 +46,9 @@ class KlavyeView(context: Context) : View(context) {
         fun emojiSecildi(emoji: String, taban: String)
         fun emojiAramaBaslat()
         fun aramaKapat()
+        fun panoSil(metin: String)
+        fun panoAramaBaslat()
+        fun panoAyarlari()
         fun modSecildi(mod: String)
         fun boyutKaydet(olcek: Float, altBosluk: Float)
         fun yuzenKonumKaydet(x: Float, y: Float)
@@ -119,6 +122,13 @@ class KlavyeView(context: Context) : View(context) {
     // ---- Cam görseli ----
     private var hamGorsel: android.graphics.Bitmap? = null
     private var hazirGorsel: android.graphics.Bitmap? = null
+
+    /** Görselli arka planın alt kenarının ortalama rengi (perde dahil); gezinme çubuğu bununla boyanır. */
+    var altRenk = 0
+        private set
+    var altRenkDegisti: ((Int) -> Unit)? = null
+    val gorselVar get() = hamGorsel != null
+    private val solmaBoya = Paint()
     private var gorselBulanik = 12
     private var gorselPerde = 30
 
@@ -146,6 +156,8 @@ class KlavyeView(context: Context) : View(context) {
     var aramaMetni: String? = null
         private set
     private var aramaSonuclari: List<String> = emptyList()
+    /** Arama kutusu pano için mi açık (değilse emoji araması). */
+    private var aramaPano = false
 
     /** Pano ya da emoji paneli açıksa klavye yerine o çizilir. */
     var panel: Panel? = null
@@ -238,9 +250,10 @@ class KlavyeView(context: Context) : View(context) {
         invalidate()
     }
 
-    fun aramaGoster(metin: String?, sonuclar: List<String>) {
+    fun aramaGoster(metin: String?, sonuclar: List<String>, pano: Boolean = false) {
         val degisti = (metin == null) != (aramaMetni == null)
         aramaMetni = metin
+        aramaPano = pano
         aramaSonuclari = sonuclar
         if (degisti) {
             requestLayout()
@@ -383,11 +396,23 @@ class KlavyeView(context: Context) : View(context) {
             val ham = hamGorsel
             if (ham != null) {
                 var hg = hazirGorsel
-                if (hg == null) { hg = gorselHazirla(ham, r.width(), r.height()); hazirGorsel = hg }
-                canvas.drawBitmap(hg, null, r, gorselBoya)
+                val perdeRengi = if (t.kimlik == "camkoyu") android.graphics.Color.rgb(6, 18, 26) else android.graphics.Color.rgb(240, 244, 246)
                 val a = (gorselPerde.coerceIn(0, 90) * 255 / 100)
-                boya.color = if (t.kimlik == "camkoyu") android.graphics.Color.argb(a, 6, 18, 26) else android.graphics.Color.argb(a, 240, 244, 246)
+                if (hg == null) {
+                    hg = gorselHazirla(ham, r.width(), r.height()); hazirGorsel = hg
+                    val yeni = altKenarRengi(hg, perdeRengi, a)
+                    if (yeni != altRenk) { altRenk = yeni; post { altRenkDegisti?.invoke(yeni) } }
+                }
+                canvas.drawBitmap(hg, null, r, gorselBoya)
+                boya.color = (perdeRengi and 0x00FFFFFF) or (a shl 24)
                 canvas.drawRect(r, boya)
+                // Alt kenarı gezinme çubuğunun düz rengine yumuşakça bağla; arada çizgi görünmesin.
+                if (mod != "yuzen" && altRenk != 0) {
+                    val solma = 22f * d
+                    solmaBoya.shader = LinearGradient(0f, r.bottom - solma, 0f, r.bottom,
+                        altRenk and 0x00FFFFFF, altRenk, Shader.TileMode.CLAMP)
+                    canvas.drawRect(r.left, r.bottom - solma, r.right, r.bottom, solmaBoya)
+                }
                 return
             }
             if (gradyanYuk != r.height().toInt() || gradyanTema !== t || gradyanUst != r.top) {
@@ -406,6 +431,20 @@ class KlavyeView(context: Context) : View(context) {
     }
 
     private val gorselBoya = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
+
+    /** Bulanık görselin en alt şeridinin ortalaması, üstüne perde rengi karıştırılmış hâli. */
+    private fun altKenarRengi(b: android.graphics.Bitmap, perde: Int, alfa: Int): Int {
+        val satir = max(1, b.height / 16)
+        val px = IntArray(b.width * satir)
+        b.getPixels(px, 0, b.width, 0, b.height - satir, b.width, satir)
+        var r = 0L; var g = 0L; var m = 0L
+        for (c in px) { r += (c shr 16) and 0xFF; g += (c shr 8) and 0xFF; m += c and 0xFF }
+        val n = px.size.coerceAtLeast(1)
+        val o = alfa / 255f
+        fun kat(x: Long, p: Int) = ((x / n) * (1 - o) + p * o).toInt().coerceIn(0, 255)
+        return android.graphics.Color.rgb(
+            kat(r, (perde shr 16) and 0xFF), kat(g, (perde shr 8) and 0xFF), kat(m, perde and 0xFF))
+    }
 
     /** Görseli alana göre ortadan kırpar; küçültüp büyüterek bulanıklaştırır. */
     private fun gorselHazirla(ham: android.graphics.Bitmap, g: Float, y: Float): android.graphics.Bitmap {
@@ -489,7 +528,7 @@ class KlavyeView(context: Context) : View(context) {
         yaziBoya.textSize = 15f * sp
         yaziBoya.color = t.yazi
         val metin = aramaMetni ?: ""
-        canvas.drawText(if (metin.isEmpty()) "Emoji ara" else metin, alan.left + 36f * d, alan.centerY() + 5f * d, yaziBoya)
+        canvas.drawText(if (metin.isEmpty()) (if (aramaPano) "Panoda ara" else "Emoji ara") else metin, alan.left + 36f * d, alan.centerY() + 5f * d, yaziBoya)
         if (metin.isNotEmpty()) {
             val x = alan.left + 36f * d + yaziBoya.measureText(metin) + 2f * d
             boya.color = t.vurgu
@@ -508,6 +547,29 @@ class KlavyeView(context: Context) : View(context) {
             yaziBoya.textSize = 14f * sp
             yaziBoya.color = t.ipucu
             canvas.drawText("Sonuç yok", kw / 2f, ust + 26f * d, yaziBoya)
+        }
+        if (aramaPano) {
+            // Pano sonuçları: yan yana en fazla üç metin kartı; dokununca yapıştırılır.
+            val adet = min(3, aramaSonuclari.size)
+            val pg = (kw - 8f * d - (adet - 1) * 6f * d) / max(1, adet)
+            aramaSonuclari.take(adet).forEachIndexed { i, e ->
+                val k = RectF(4f * d + i * (pg + 6f * d), ust + 2f * d, 4f * d + i * (pg + 6f * d) + pg, ust + 40f * d)
+                boya.color = if (seritBasili == k) t.basili else t.tus
+                canvas.drawRoundRect(k, 10f * d, 10f * d, boya)
+                yaziBoya.textAlign = Paint.Align.LEFT
+                yaziBoya.color = t.yazi
+                yaziBoya.textSize = 14f * sp
+                var s = e.replace('\n', ' ').trim()
+                val sigacak = k.width() - 20f * d
+                if (yaziBoya.measureText(s) > sigacak) {
+                    while (s.length > 1 && yaziBoya.measureText("$s…") > sigacak) s = s.dropLast(1)
+                    s = "$s…"
+                }
+                canvas.drawText(s, k.left + 10f * d, k.centerY() + 5f * d, yaziBoya)
+                yaziBoya.textAlign = Paint.Align.CENTER
+                kutuEkle(k) { dinleyici?.panoYapistir(e) }
+            }
+            return
         }
         aramaSonuclari.take(n).forEachIndexed { i, e ->
             val k = RectF(4f * d + i * g, ust, 4f * d + (i + 1) * g, ust + 42f * d)
