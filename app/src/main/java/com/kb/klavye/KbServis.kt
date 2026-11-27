@@ -114,6 +114,7 @@ class KbServis : InputMethodService(), KlavyeView.Dinleyici {
         gizli = ayarlar.gizliMod || alanGizli
 
         v.tema = ayarlar.temaNesnesi()
+        v.tusAra = ayarlar.tusAraligi
         v.modAyarla(ayarlar.mod, ayarlar.tekelSag, ayarlar.olcek, ayarlar.altBosluk, ayarlar.yuzenX, ayarlar.yuzenY)
         v.gorselAyarla(gorselYukle(), ayarlar.gorselBulanik, ayarlar.gorselPerde)
         v.boyutModu = false

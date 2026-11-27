@@ -74,6 +74,9 @@ class KlavyeView(context: Context) : View(context) {
         set(v) { if (field != v) { field = v; invalidate() } }
     private var rakamSatiri = false
     var ipuclari = false
+
+    /** Tuşlar arası yatay boşluk (dp); ayarlardan gelir. */
+    var tusAra = 4f
         set(v) { field = v; invalidate() }
     var uzunBasmaMs = 400L
     var seritAcik = true
@@ -248,7 +251,7 @@ class KlavyeView(context: Context) : View(context) {
 
     // ---------------------------------------------------------------- Ölçü
     private fun satirYuk(sayisal: Boolean) = (if (sayisal) 54f * d else 46f * d) * olcek
-    private fun satirAra(sayisal: Boolean) = if (sayisal) 6f * d else 10f * d
+    private fun satirAra(sayisal: Boolean) = if (sayisal) 6f * d else (tusAra * 2f + 1f) * d
 
     private fun ustAlanHesapla(): Float {
         val sayisal = Duzen.sayisalMi(sayfa)
@@ -317,8 +320,8 @@ class KlavyeView(context: Context) : View(context) {
         if (kw <= 0f) return
         val sayisal = Duzen.sayisalMi(sayfa)
         val satirlar = Duzen.satirlar(sayfa, rakamSatiri && sayfa == Sayfa.HARF, mod == "bolunmus")
-        val padX = (if (sayisal) 6f else 4f) * d
-        val ara = (if (sayisal) 6f else 5f) * d
+        val padX = (if (sayisal) 6f else max(2f, min(4f, tusAra))) * d
+        val ara = (if (sayisal) 6f else tusAra) * d
         var y = ustAlanHesapla()
         val liste = ArrayList<Yerlesim>()
         satirlar.forEachIndexed { i, satir ->
@@ -832,8 +835,9 @@ class KlavyeView(context: Context) : View(context) {
                 } else {
                     canvas.drawText(etiket, cx, cy + yaziBoya.textSize * 0.36f, yaziBoya)
                 }
-                if (ipuclari && tus.ipucu.isNotEmpty() && sayfa == Sayfa.HARF) {
-                    yaziBoya.textSize = 10f * sp
+                val noktalama = tus.etiket == "," || tus.etiket == "."
+                if (tus.ipucu.isNotEmpty() && (noktalama || (ipuclari && sayfa == Sayfa.HARF))) {
+                    yaziBoya.textSize = (if (noktalama) 12f else 10f) * sp
                     yaziBoya.color = t.ipucu
                     yaziBoya.textAlign = Paint.Align.RIGHT
                     canvas.drawText(tus.ipucu, rect.right - 4f * d, rect.top + 11f * d, yaziBoya)
@@ -1040,7 +1044,7 @@ class KlavyeView(context: Context) : View(context) {
                 if (i < 0) return true
                 val x = e.getX(i)
                 if (balonAcik) {
-                    balonSec(x)
+                    balonSec(x, e.getY(i))
                     return true
                 }
                 val k = basili ?: return true
@@ -1152,11 +1156,6 @@ class KlavyeView(context: Context) : View(context) {
         val sec = tus.secenekler.map { if (buyuk) it.uppercase(Sozluk.TR) else it }
         if (sec.isEmpty()) return
         uzunBasmaKullanildi = true
-        if (sec.size == 1) {
-            dinleyici?.metin(sec[0], sayfa != Sayfa.HARF)
-            invalidate()
-            return
-        }
         balonSecenek = sec
         balonSecili = 0
         balonHucreG = 34f * d
@@ -1171,10 +1170,12 @@ class KlavyeView(context: Context) : View(context) {
         invalidate()
     }
 
-    private fun balonSec(x: Float) {
+    private fun balonSec(x: Float, y: Float) {
         val pad = 5f * d
         val i = ((x - balonRect.left - pad) / (balonHucreG + 2f * d)).toInt()
-        val yeni = i.coerceIn(0, balonSecenek.size - 1)
+        val tusAlti = basili?.r?.bottom ?: Float.MAX_VALUE
+        // Parmak tuşun epey altına inerse seçim bırakılır: bırakınca hiçbir şey yazılmaz.
+        val yeni = if (y > tusAlti + 28f * d) -1 else i.coerceIn(0, balonSecenek.size - 1)
         if (yeni != balonSecili) {
             balonSecili = yeni
             invalidate()

@@ -337,6 +337,35 @@ private fun AyarlarEkrani(ayarlar: Ayarlar, git: (String) -> Unit) {
             }
         }
         item {
+            var aralik by remember { mutableStateOf(ayarlar.tusAraligi) }
+            var yukseklik by remember { mutableStateOf(ayarlar.olcek) }
+            Kart {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Tuş aralığı", fontSize = 15.sp, color = Metin)
+                        Text(when {
+                            aralik < 2.5f -> "Çok dar"
+                            aralik < 4.5f -> "Dar"
+                            aralik < 6.5f -> "Orta"
+                            else -> "Geniş"
+                        }, fontSize = 14.sp, color = Color(0xFF5B6470))
+                    }
+                    Slider(value = aralik, onValueChange = { aralik = it }, valueRange = 1f..9f, steps = 7,
+                        onValueChangeFinished = { ayarlar.tusAraligi = aralik })
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Tuş yüksekliği", fontSize = 15.sp, color = Metin)
+                        Text("%${(yukseklik * 100).toInt()}", fontSize = 14.sp, color = Color(0xFF5B6470))
+                    }
+                    Slider(value = yukseklik, onValueChange = { yukseklik = it }, valueRange = 0.75f..1.4f,
+                        onValueChangeFinished = { ayarlar.olcek = yukseklik })
+                    Text(
+                        "Tuş aralığı azaldıkça tuşlar genişler. Varsayılan: Dar, %100.",
+                        fontSize = 13.sp, color = Color(0xFF5B6470),
+                    )
+                }
+            }
+        }
+        item {
             var sure by remember { mutableStateOf(ayarlar.uzunBasma) }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Uzun basma süresi", fontSize = 15.sp, color = Metin)

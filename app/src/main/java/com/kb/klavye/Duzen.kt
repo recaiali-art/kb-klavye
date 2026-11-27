@@ -61,7 +61,7 @@ object Duzen {
         return Tus(s, secenekler = sec)
     }
 
-    private val noktaSecenekleri = listOf("!", "?", ",", ";", ":", "'", "\"", "-", "…")
+    private val noktaSecenekleri = listOf("?", "!", ",", ";", ":", "'", "\"", "-", "…")
 
     fun satirlar(sayfa: Sayfa, rakamSatiri: Boolean, bolunmus: Boolean = false): List<List<Tus>> = when (sayfa) {
         Sayfa.HARF -> if (bolunmus) bol(harfSayfasi(rakamSatiri)) else harfSayfasi(rakamSatiri)
@@ -75,9 +75,9 @@ object Duzen {
     private fun altSatir(solEtiket: String, solHedef: Sayfa): List<Tus> = listOf(
         Tus(solEtiket, TusTuru.SAYFA, agirlik = 1.6f, hedef = solHedef),
         Tus("", TusTuru.EMOJI, agirlik = 1f),
-        Tus(",", agirlik = 1f, secenekler = listOf(",", ";", ":")),
+        Tus(",", agirlik = 1f, secenekler = listOf("!", ",", ";", ":"), ipucu = "!"),
         Tus("Türkçe", TusTuru.BOSLUK, deger = " ", agirlik = 5f),
-        Tus(".", agirlik = 1f, secenekler = noktaSecenekleri),
+        Tus(".", agirlik = 1f, secenekler = noktaSecenekleri, ipucu = "?"),
         Tus("", TusTuru.ENTER, agirlik = 1.6f),
     )
 

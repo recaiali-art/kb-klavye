@@ -42,6 +42,11 @@ class Ayarlar(context: Context) {
         get() = p.getBoolean("ipucu", false)
         set(v) = p.edit().putBoolean("ipucu", v).apply()
 
+    /** Tuşlar arasındaki yatay boşluk (dp). Satır arası bunun iki katıdır. */
+    var tusAraligi: Float
+        get() = p.getFloat("tus_araligi", 4f)
+        set(v) = p.edit().putFloat("tus_araligi", v).apply()
+
     var sonSemboller: Boolean
         get() = p.getBoolean("son_sembol", true)
         set(v) = p.edit().putBoolean("son_sembol", v).apply()
