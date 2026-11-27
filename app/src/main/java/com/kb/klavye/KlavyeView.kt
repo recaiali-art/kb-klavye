@@ -717,9 +717,10 @@ class KlavyeView(context: Context) : View(context) {
             }
             val renk = if (etkin) t.vurguYazi else t.serit
             val cx = kutu.centerX()
-            val s = 22f * d
+            val s = 21f * d
+            simge.incelik = 0.62f
             when (a) {
-                "kapat" -> simge.kapat(canvas, cx, orta, 20f * d, renk)
+                "kapat" -> simge.kapat(canvas, cx, orta, 18f * d, renk)
                 "pano" -> simge.pano(canvas, cx, orta, s, renk)
                 "kisayol" -> simge.simsek(canvas, cx, orta, s, renk)
                 "gizli" -> simge.maske(canvas, cx, orta, s, renk)
@@ -727,9 +728,10 @@ class KlavyeView(context: Context) : View(context) {
                 "tema" -> simge.tema(canvas, cx, orta, s, renk)
                 "ayarlar" -> simge.ayarlar(canvas, cx, orta, s, renk)
             }
+            simge.incelik = 1f
             if (i == 0) {
                 boya.color = t.ayrac
-                canvas.drawRect(kutu.right, orta - 12f * d, kutu.right + max(1f, d), orta + 12f * d, boya)
+                canvas.drawRect(kutu.right, orta - 9f * d, kutu.right + max(1f, 0.6f * d), orta + 9f * d, boya)
             }
             kutuEkle(kutu) { dinleyici?.aracSecildi(a) }
         }

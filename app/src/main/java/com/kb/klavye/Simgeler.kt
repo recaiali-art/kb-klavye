@@ -21,10 +21,13 @@ class Simgeler(private val d: Float) {
     private var cy = 0f
     private var s = 1f
 
+    /** Çizgi kalınlığı çarpanı; araç çubuğu gibi yerlerde ince çizim için 1'in altına çekilir. */
+    var incelik = 1f
+
     private fun hazirla(c: Float, y: Float, boyut: Float, renk: Int, kalinlik: Float = 2f) {
         cx = c; cy = y; s = boyut / 24f
         cizgi.color = renk
-        cizgi.strokeWidth = kalinlik * d * (boyut / (22f * d)).coerceIn(0.7f, 1.3f)
+        cizgi.strokeWidth = kalinlik * incelik * d * (boyut / (22f * d)).coerceIn(0.7f, 1.3f)
         dolgu.color = renk
     }
 
@@ -133,9 +136,10 @@ class Simgeler(private val d: Float) {
         yol.cubicTo(X(20f), Y(16.5f), X(21f), Y(15f), X(21f), Y(13.5f))
         yol.cubicTo(X(21f), Y(7.5f), X(17f), Y(3f), X(12f), Y(3f))
         c.drawPath(yol, cizgi)
-        c.drawCircle(X(7.5f), Y(11f), 1.2f * s, dolgu)
-        c.drawCircle(X(10f), Y(7.5f), 1.2f * s, dolgu)
-        c.drawCircle(X(14.5f), Y(7.5f), 1.2f * s, dolgu)
+        val nokta = if (incelik < 1f) 0.95f else 1.2f
+        c.drawCircle(X(7.5f), Y(11f), nokta * s, dolgu)
+        c.drawCircle(X(10f), Y(7.5f), nokta * s, dolgu)
+        c.drawCircle(X(14.5f), Y(7.5f), nokta * s, dolgu)
     }
 
     fun ayarlar(c: Canvas, x: Float, y: Float, boyut: Float, renk: Int) {
