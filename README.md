@@ -34,3 +34,4 @@ Yerelde: Android Studio ile açıp `assembleRelease`.
 
 ## Kaynaklar ve lisanslar
 Bkz. [KAYNAKLAR.md](KAYNAKLAR.md). Kelime listesi ve engel listesi CC BY-SA 4.0 lisanslıdır.
+- Proje kaydı ve belgeler: [PROJE_KAYDI.md](PROJE_KAYDI.md)
